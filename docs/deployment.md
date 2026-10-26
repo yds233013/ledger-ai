@@ -5,7 +5,7 @@ Postgres and Redis. This document describes the Railway shape the live demo
 runs on, and what would change for a real production deployment.
 
 > **Live:** the demo runs on Railway (project `jubilant-hope`, environment
-> `production`) at LEDGER_LIVE_URL. Railway's GitHub integration redeploys
+> `production`) at https://app.use-ledger-ai.com. Railway's GitHub integration redeploys
 > every push to `main`; each deploy is recorded on the repository's
 > *Deployments* page.
 

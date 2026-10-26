@@ -6,7 +6,7 @@ A personal finance workspace where every number it shows you can be checked:
 upload a bank statement or a receipt, and ask questions in plain English that
 are answered by SQL, not by a language model's guess.
 
-**Live demo: [LEDGER_LIVE_URL](LEDGER_LIVE_URL) → Try the demo (no signup)**
+**Live demo: [app.use-ledger-ai.com](https://app.use-ledger-ai.com) → Try the demo (no signup)**
 
 The demo button provisions a private, temporary account with three synthetic
 accounts and ~250 transactions; it is deleted automatically when it expires.
