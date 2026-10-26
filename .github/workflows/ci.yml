@@ -1,7 +1,7 @@
 # Ledger AI CI
 #
-# Preserves every check Phases 1 and 2 established and adds the packaging
-# verification Phase 3 introduces. No paid services: Postgres and Redis run as
+# Lint, typecheck, unit and integration tests, migrations, and packaging
+# verification. No paid services: Postgres and Redis run as
 # GitHub-hosted service containers, and images are built but never pushed.
 #
 # Actions are pinned to commit SHAs. A mutable tag like @v4 is a supply-chain
