@@ -1,19 +1,19 @@
 # Deployment
 
 Ledger AI is packaged as three images built from two Dockerfiles, plus managed
-Postgres and Redis. This document describes the Railway shape used for the
-portfolio demo, and what would change for a real production deployment.
+Postgres and Redis. This document describes the Railway shape the live demo
+runs on, and what would change for a real production deployment.
 
-> **Nothing here has been deployed.** No Railway account exists, no
-> infrastructure has been provisioned, and no GitHub OAuth application has been
-> created. Those steps require account access and are listed under
-> [What still needs a human](#what-still-needs-a-human).
+> **Live:** the demo runs on Railway (project `jubilant-hope`, environment
+> `production`) at LEDGER_LIVE_URL. Railway's GitHub integration redeploys
+> every push to `main`; each deploy is recorded on the repository's
+> *Deployments* page.
 
 ---
 
 ## Services
 
-Seven services, of which five are ours:
+Five services — three built from this repository, two managed by Railway:
 
 | Service | Root Directory | Config file | Purpose |
 |---|---|---|---|
@@ -87,6 +87,36 @@ The browser calls the API directly rather than proxying through Next.js,
 because Ask Ledger streams over SSE and an extra hop buys nothing but
 buffering risk. That is why `NEXT_PUBLIC_API_URL` must be the API's **public**
 URL, while `web`'s server-side calls may use the internal one.
+
+---
+
+## Running the production images locally
+
+```bash
+export AUTH_SECRET=$(openssl rand -base64 32)
+export DEMO_USER_PASSWORD=$(openssl rand -base64 24)
+make prod-build && make prod-up && make prod-smoke
+```
+
+Three images, each non-root with a health check. The API and worker are **two
+targets of one Dockerfile**, so both build from a clean clone independently:
+
+```bash
+docker build --target api    -t ledgerai-api    apps/api
+docker build --target worker -t ledgerai-worker apps/api
+```
+
+The scheduled sweeps are console scripts installed into the image, so they can
+be verified in the container that will actually run them:
+
+```bash
+docker run --rm --env-file .env ledgerai-api ledgerai-demo-cleanup
+docker run --rm --env-file .env ledgerai-api ledgerai-retention-sweep
+```
+
+Both print a JSON report and exit non-zero on failure. Invoking them as
+`python scripts/…` cannot work in a container — the repository-root `scripts/`
+directory is not in the build context.
 
 ---
 
@@ -482,7 +512,7 @@ opens the header up.
 The cost is real but bounded, and it is worth stating plainly: with every
 caller resolving to the edge's address, all visitors share **one** bucket per
 limit. For `DEMO_SESSION_LIMIT` — 5 per hour — that means five demo sessions
-per hour for everyone, which is not enough for a portfolio link.
+per hour for everyone, which is not enough for a publicly shared link.
 
 So the API measures the value for you. The first time a request arrives with a
 forwarded chain the deployment is not configured to trust, it logs once:
@@ -628,12 +658,12 @@ Railway keeps previous deployments and can redeploy one directly.
 
 ## Cost and trial limits
 
-Honest expectations for a portfolio demo, not a quote:
+Expectations for the demo, not a quote:
 
 * Railway's hobby tier is usage-based. Five always-on services (web, api,
   worker, Postgres, Redis) each consume resources continuously; the worker and
   API are mostly idle but do not scale to zero while a healthcheck polls them.
-  The two cron services run for seconds a day and cost effectively nothing.
+  The maintenance sweeps run inside the worker, so they add no service.
 * **The worker is the one to watch.** It holds a Postgres connection and polls
   Redis. It cannot be removed — uploads and OCR run there.
 * **Storage is not the cost.** R2's free tier (10 GB stored, no egress charge)
@@ -661,10 +691,11 @@ account id and never by email address; see `docs/security.md`.
 
 ---
 
-## What still needs a human
+## Setting up a fresh deployment
 
-Everything below requires account access, payment, or publishing, and none of
-it has been done:
+What it takes to stand the same shape up from scratch. These steps need
+account access, so they live in the hosting dashboard rather than in this
+repository:
 
 * Creating a Railway account and project, and provisioning Postgres and Redis.
 * Creating a Cloudflare R2 bucket and a bucket-scoped API token, and setting
@@ -674,7 +705,7 @@ it has been done:
   table in [Services](#services) — those two cannot live in the config files.
 * Creating the GitHub OAuth application and its callback URL, if it is wanted.
   The app signs in and demos without one.
-* Pushing this repository to a remote and connecting it to Railway.
+* Connecting the repository to Railway so pushes to `main` deploy.
 * The first deploy, and the first `alembic upgrade head`.
 * Reading the proxy-trust line out of the first deploy's logs and setting
   `TRUSTED_PROXY_IPS` from it — see [Proxy trust](#proxy-trust). Until that is
