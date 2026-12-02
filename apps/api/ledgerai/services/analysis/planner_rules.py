@@ -51,7 +51,8 @@ _RECURRING = re.compile(r"\b(recurring|subscriptions?|repeat|every month|monthly
                         r"regular(?:ly)? charge)\b")
 _AVERAGE = re.compile(r"\b(average|avg|mean|typical|per transaction)\b")
 _COUNT = re.compile(r"\b(how many|number of|count|times)\b")
-_INCOME = re.compile(r"\b(income|earn|earned|paid me|salary|paycheck|deposits?|"
+_INCOME = re.compile(r"\b(income|earn|earned|paid me|(?:get|got|getting) paid|salary|"
+                     r"paycheck|deposits?|"
                      r"money (?:in|coming in)|revenue)\b")
 _NET = re.compile(r"\b(net|cash ?flow|in and out|saved|savings rate)\b")
 _TOP_N_NUMBER = re.compile(r"\btop\s+(\d{1,2})\b")
@@ -114,7 +115,7 @@ def _match_categories(
         "housing": ("housing", "rent", "mortgage", "housing costs"),
         "health": ("health", "medical", "pharmacy", "fitness", "gym", "doctor"),
         "entertainment": ("entertainment", "movies", "games", "concerts", "fun"),
-        "travel": ("travel", "flights", "hotels", "vacation", "trips"),
+        "travel": ("travel", "flights", "hotels", "vacation", "trip", "trips"),
         "income": ("income", "salary", "paycheck", "earnings"),
         # "payments" and "charges" are ordinary English words for any
         # transaction, not names for these categories. Matching them filtered
@@ -131,6 +132,13 @@ def _match_categories(
         )
         if hit and hit not in claimed:
             matched.append(slug)
+    # A bare "food" spans two categories. Dropping it silently answered
+    # "how much on food last month?" with all spending; it means groceries
+    # plus eating out. "food delivery" / "food shopping" are already specific.
+    if re.search(r"\bfood\b(?!\s+(?:delivery|shopping))", text) and "food" not in claimed:
+        for slug in ("groceries", "dining"):
+            if slug in vocab.category_slugs and slug not in matched:
+                matched.append(slug)
     return matched
 
 
@@ -147,7 +155,10 @@ def _match_merchants(question: str, vocab: UserVocabulary) -> list[str]:
         if len(lowered) >= 4 and re.search(rf"\b{re.escape(lowered)}\b", text):
             matched.append(merchant)
             continue
-        head = lowered.split()[0] if lowered.split() else ""
+        # Split on punctuation too: "Amazon.com" must answer to "amazon",
+        # or the question falls through to the whole Shopping category.
+        words = [w for w in re.split(r"[^a-z0-9']+", lowered) if w]
+        head = words[0] if words else ""
         if len(head) >= 5 and re.search(rf"\b{re.escape(head)}\b", text):
             matched.append(merchant)
     return matched[:20]
@@ -158,6 +169,27 @@ def _residual_text_query(question: str, vocab: UserVocabulary, used: list[str]) 
     consumed = {w for phrase in used for w in phrase.lower().split()}
     remaining = [t for t in _tokens(question) if t not in consumed]
     return " ".join(remaining[:4]) if remaining else None
+
+
+# Words that only describe the period or the question's shape. Anything left
+# after these and STOPWORDS is something the user named that we did not match.
+_SHAPE_WORDS = frozenset(
+    """today yesterday tonight weekend quarter ytd so far far ago since until
+    january february march april may june july august september october november
+    december jan feb mar apr jun jul aug sep sept oct nov dec cost costs pay paid
+    buy bought purchase purchases transaction transactions charge charges expense
+    expenses get got where does goes go have has had been per each trend trends
+    category categories merchant merchants spend spends usually typical normal
+    """.split()
+)
+
+
+def _unrecognised_words(question: str) -> list[str]:
+    return [
+        t for t in _tokens(question)
+        if t not in _SHAPE_WORDS and not t.isdigit()
+        and not re.fullmatch(r"\d+(st|nd|rd|th)?", t)
+    ][:4]
 
 
 class RulePlanner:
@@ -285,7 +317,16 @@ class RulePlanner:
             limit = 50
 
         if not categories and not merchants and not text_query:
-            assumptions.append("No category or merchant named — including all spending.")
+            unknown = _unrecognised_words(text)
+            if unknown:
+                # Say so plainly: "Starbucks" with no Starbucks rows must not
+                # read as if the total below were Starbucks spending.
+                assumptions.append(
+                    f"Didn't find “{' '.join(unknown)}” among your categories or "
+                    "merchants — including all spending."
+                )
+            else:
+                assumptions.append("No category or merchant named — including all spending.")
         if filters.exclude_transfers:
             assumptions.append(
                 "Transfers and card payments excluded so money moved between your own "

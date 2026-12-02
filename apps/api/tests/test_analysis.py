@@ -167,6 +167,32 @@ def test_merchant_match_beats_its_category(vocab: UserVocabulary) -> None:
     assert plan.filters.category_slugs == []
 
 
+def test_a_dotted_merchant_name_beats_its_category_synonym() -> None:
+    """"amazon" is also a Shopping synonym; the user's own Amazon.com merchant
+    must win, or the answer quietly covers every shopping transaction."""
+    vocab = UserVocabulary(category_slugs={"shopping": "Shopping"}, merchants=["Amazon.com"])
+    plan, _ = RulePlanner().plan("What did I spend at Amazon this year?", vocab, TODAY)
+    assert plan.filters.merchants == ["Amazon.com"]
+    assert plan.filters.category_slugs == []
+
+
+def test_bare_food_means_groceries_and_dining(vocab: UserVocabulary) -> None:
+    """Ignoring "food" answered with total spending across everything."""
+    plan, _ = RulePlanner().plan("How much did I spend on food last month?", vocab, TODAY)
+    assert sorted(plan.filters.category_slugs) == ["dining", "groceries"]
+
+
+def test_food_delivery_stays_dining_only(vocab: UserVocabulary) -> None:
+    plan, _ = RulePlanner().plan("How much on food delivery last month?", vocab, TODAY)
+    assert plan.filters.category_slugs == ["dining"]
+
+
+def test_whole_foods_is_a_merchant_not_the_food_umbrella(vocab: UserVocabulary) -> None:
+    plan, _ = RulePlanner().plan("How much at Whole Foods last month?", vocab, TODAY)
+    assert plan.filters.merchants == ["Whole Foods MKT"]
+    assert plan.filters.category_slugs == []
+
+
 def test_transfers_excluded_by_default(vocab: UserVocabulary) -> None:
     plan, _ = RulePlanner().plan("how much did I spend last month", vocab, TODAY)
     assert plan.filters.exclude_transfers
@@ -379,3 +405,18 @@ class TestRelativeMonthWindowsAreWholeMonths:
         days = resolve_date_phrase("the last 7 days", _date(2026, 8, 27))
         assert days.start == _date(2026, 8, 21)
         assert days.end == _date(2026, 8, 27)
+
+
+def test_an_unknown_name_is_called_out_not_silently_dropped(vocab: UserVocabulary) -> None:
+    _, explanation = RulePlanner().plan("How much did I spend at Starbucks?", vocab, TODAY)
+    assert any("starbucks" in a for a in explanation.assumptions)
+
+
+def test_a_plain_total_keeps_the_generic_assumption(vocab: UserVocabulary) -> None:
+    _, explanation = RulePlanner().plan("How much did I spend in total this month?", vocab, TODAY)
+    assert "No category or merchant named — including all spending." in explanation.assumptions
+
+
+def test_get_paid_is_an_income_question(vocab: UserVocabulary) -> None:
+    plan, _ = RulePlanner().plan("Did I get paid this month?", vocab, TODAY)
+    assert plan.direction == Direction.INCOME
