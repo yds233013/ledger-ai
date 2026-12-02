@@ -17,9 +17,10 @@ scoped decline instead of an analysis.
 from __future__ import annotations
 
 import re
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
-from .executor import ExecutionResult
+from .executor import ExecutionResult, GroupedRow
 from .plan import AnalysisPlan, Direction, GroupBy, Intent, Metric
 
 _ADVICE = re.compile(
@@ -135,6 +136,17 @@ def _is_benign(token: str) -> bool:
     return False
 
 
+def _month_in_progress(plan: AnalysisPlan, rows: list[GroupedRow]) -> GroupedRow | None:
+    """The monthly row the question's window ends part-way through, if any."""
+    if plan.group_by != GroupBy.MONTH:
+        return None
+    end = plan.date_range.end
+    month_end = (end.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+    if end >= month_end:
+        return None
+    return next((row for row in rows if row.label == f"{end:%Y-%m}"), None)
+
+
 def _direction_noun(plan: AnalysisPlan) -> str:
     return {
         Direction.SPEND: "spending",
@@ -217,12 +229,25 @@ def build_narration(
     if result.rows and plan.group_by is not None:
         top = result.rows[0]
         if plan.group_by in {GroupBy.MONTH, GroupBy.WEEK}:
-            busiest = max(result.rows, key=lambda row: row.value_cents)
-            quietest = min(result.rows, key=lambda row: row.value_cents)
+            rows = list(result.rows)
+            in_progress = _month_in_progress(plan, rows)
+            if in_progress is not None and len(rows) > 2:
+                # Two days of a new month are not its "lowest" month; set it
+                # aside and say what it holds so far.
+                rows.remove(in_progress)
+            else:
+                in_progress = None
+            busiest = max(rows, key=lambda row: row.value_cents)
+            quietest = min(rows, key=lambda row: row.value_cents)
             sentences.append(
                 f"The highest period was {busiest.label} at {money(busiest.value_cents)}; "
                 f"the lowest was {quietest.label} at {money(quietest.value_cents)}."
             )
+            if in_progress is not None:
+                sentences.append(
+                    f"{in_progress.label} is still in progress, at "
+                    f"{money(in_progress.value_cents)} so far."
+                )
         elif result.total_cents:
             share = abs(top.value_cents) / abs(result.total_cents) * 100
             sentences.append(

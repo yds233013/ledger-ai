@@ -420,3 +420,36 @@ def test_a_plain_total_keeps_the_generic_assumption(vocab: UserVocabulary) -> No
 def test_get_paid_is_an_income_question(vocab: UserVocabulary) -> None:
     plan, _ = RulePlanner().plan("Did I get paid this month?", vocab, TODAY)
     assert plan.direction == Direction.INCOME
+
+
+def _trend_result() -> ExecutionResult:
+    result = ExecutionResult(total_cents=1_210_000, transaction_count=90, metric_label="Total")
+    result.rows = [
+        GroupedRow("2026-06", 400_000, 30),
+        GroupedRow("2026-07", 500_000, 30),
+        GroupedRow("2026-08", 310_000, 30),
+        GroupedRow("2026-09", 1_599, 1),
+    ]
+    return result
+
+
+def test_a_month_in_progress_is_not_called_the_lowest() -> None:
+    plan = AnalysisPlan(
+        intent=Intent.TREND, group_by=GroupBy.MONTH, chart_hint=ChartHint.LINE,
+        date_range=DateRange(start=date(2026, 6, 1), end=date(2026, 9, 2), label="last 4 months"),
+    )
+    narration = build_narration(plan, _trend_result(), {})
+    assert "the lowest was 2026-08" in narration
+    assert "2026-09 is still in progress, at $15.99 so far." in narration
+    verified, unverified = verify_numeric_claims(narration, _trend_result())
+    assert verified, unverified
+
+
+def test_a_finished_last_month_is_ranked_normally() -> None:
+    plan = AnalysisPlan(
+        intent=Intent.TREND, group_by=GroupBy.MONTH, chart_hint=ChartHint.LINE,
+        date_range=DateRange(start=date(2026, 6, 1), end=date(2026, 9, 30), label="4 months"),
+    )
+    narration = build_narration(plan, _trend_result(), {})
+    assert "the lowest was 2026-09" in narration
+    assert "in progress" not in narration
