@@ -20,7 +20,7 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 
 from .layout import Columns, Line, group_lines, infer_columns, line_matches, page_is_table
 
@@ -33,12 +33,21 @@ _MONTHS = {
 
 _CURRENCY_SYMBOLS = {"£": "GBP", "$": "USD", "€": "EUR"}
 
-# "1 January 2026 to 31 January 2026", "Statement period: 01/08/26 - 31/08/26"
+# "1 January 2026 to 31 January 2026", "Statement period: 01/08/26 - 31/08/26",
+# and the American "November 1, 2026 through November 30, 2026".
 _PERIOD = re.compile(
-    r"(\d{1,2}[\s/\-.][A-Za-z0-9]{2,9}[\s/\-.]\d{2,4})\s*(?:to|–|—|-|until)\s*"
+    r"(\d{1,2}[\s/\-.][A-Za-z0-9]{2,9}[\s/\-.]\d{2,4})\s*(?:to|through|thru|–|—|-|until)\s*"
     r"(\d{1,2}[\s/\-.][A-Za-z0-9]{2,9}[\s/\-.]\d{2,4})",
     re.IGNORECASE,
 )
+_PERIOD_MONTH_FIRST = re.compile(
+    r"([A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{4})\s*(?:to|through|thru|–|—|-|until)\s*"
+    r"([A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{4})",
+    re.IGNORECASE,
+)
+# Numeric dates printed with slashes: "11/25", "25/11/26". Dots and dashes are
+# left out on purpose — "52.30" is an amount, not the 52nd of March.
+_SLASH_DATE = re.compile(r"(?<![\d/])(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?(?![\d/])")
 
 _DIGITS_ONLY = re.compile(r"[^0-9]")
 
@@ -139,14 +148,21 @@ def parse_amount(text: str) -> int | None:
     return -cents if negative else cents
 
 
-def parse_date(text: str, *, year_hint: int | None = None) -> date | None:
+def parse_date(
+    text: str, *, year_hint: int | None = None, day_first: bool = True
+) -> date | None:
     """Printed date to a real one, inferring the year where the page omits it.
 
-    Statements routinely print "12 Aug" and leave the year to the period header
-    at the top of the page. Without a hint that is genuinely ambiguous, so the
-    caller gets None rather than a guess at the current year.
+    Statements routinely print "12 Aug" or "11/03" and leave the year to the
+    period header at the top of the page. Without a hint that is genuinely
+    ambiguous, so the caller gets None rather than a guess at the current year.
+
+    `day_first` decides "11/03": 11 March in Britain, 3 November in America.
+    `infer_day_first` settles it per statement.
     """
-    raw = text.strip().replace(".", " ").replace("/", " ").replace("-", " ")
+    raw = (
+        text.strip().replace(".", " ").replace("/", " ").replace("-", " ").replace(",", " ")
+    )
     parts = [p for p in raw.split() if p]
     if not parts:
         return None
@@ -157,12 +173,26 @@ def parse_date(text: str, *, year_hint: int | None = None) -> date | None:
             return value if 1 <= value <= 12 else None
         return _MONTHS.get(token.lower()[:4].rstrip(".")) or _MONTHS.get(token.lower()[:3])
 
+    def _day_month(first: str, second: str) -> tuple[int, int | None] | None:
+        if first.isdigit() and second.isdigit():
+            if day_first:
+                return int(first), _month(second)
+            return int(second), _month(first)
+        if first.isdigit():
+            return int(first), _month(second)      # "12 Aug"
+        if second.isdigit():
+            return int(second), _month(first)      # "Aug 12"
+        return None
+
     try:
         if len(parts) == 3:
             if len(parts[0]) == 4 and parts[0].isdigit():  # 2026-08-12
                 year, month, day = int(parts[0]), _month(parts[1]), int(parts[2])
             else:
-                day, month = int(parts[0]), _month(parts[1])
+                resolved = _day_month(parts[0], parts[1])
+                if resolved is None:
+                    return None
+                day, month = resolved
                 year = int(parts[2])
                 if year < 100:
                     year += 2000
@@ -173,31 +203,46 @@ def parse_date(text: str, *, year_hint: int | None = None) -> date | None:
         if len(parts) == 2:
             if year_hint is None:
                 return None
-            first, second = parts
-            if first.isdigit() and not second.isdigit():
-                day, month = int(first), _month(second)
-            elif second.isdigit() and not first.isdigit():
-                month, day = _month(first), int(second)
-            else:
+            resolved = _day_month(parts[0], parts[1])
+            if resolved is None or resolved[1] is None:
                 return None
-            if month is None:
-                return None
-            return date(year_hint, month, day)
+            day, month = resolved
+            return date(year_hint, month, day)  # type: ignore[arg-type]
     except (ValueError, TypeError):
         return None
     return None
 
 
-def _find_period(lines: list[Line]) -> tuple[date | None, date | None]:
+def infer_day_first(lines: list[Line], currency: str | None) -> bool:
+    """Whether this statement prints day before month.
+
+    The dates themselves decide when they can: a first number over 12 can only
+    be a day, a second number over 12 can only be one too. Only when every date
+    is ambiguous ("03/04") does the currency stand in — American statements in
+    dollars are month-first, the rest day-first.
+    """
+    for line in lines:
+        for first, second, _year in _SLASH_DATE.findall(line.text):
+            if int(first) > 12 >= int(second):
+                return True
+            if int(second) > 12 >= int(first):
+                return False
+    return currency != "USD"
+
+
+def _find_period(
+    lines: list[Line], *, day_first: bool = True
+) -> tuple[date | None, date | None]:
     """The statement period, from whichever line prints it."""
     for line in lines[:40]:
-        match = _PERIOD.search(line.text)
-        if not match:
-            continue
-        start = parse_date(match.group(1))
-        end = parse_date(match.group(2))
-        if start and end and start <= end:
-            return start, end
+        for pattern in (_PERIOD, _PERIOD_MONTH_FIRST):
+            match = pattern.search(line.text)
+            if not match:
+                continue
+            start = parse_date(match.group(1), day_first=day_first)
+            end = parse_date(match.group(2), day_first=day_first)
+            if start and end and start <= end:
+                return start, end
     return None, None
 
 
@@ -218,7 +263,13 @@ def _find_currency(lines: list[Line]) -> str | None:
 
 
 def _row_from_line(
-    line: Line, columns: Columns, index: int, *, year_hint: int | None
+    line: Line,
+    columns: Columns,
+    index: int,
+    *,
+    year_hint: int | None,
+    day_first: bool = True,
+    period_end: date | None = None,
 ) -> ParsedRow | None:
     """One matched line to a row, or None when its parts do not resolve."""
     date_text = ""
@@ -237,7 +288,14 @@ def _row_from_line(
         elif column == "description":
             description_parts.append(word.text)
 
-    posted = parse_date(date_text, year_hint=year_hint)
+    posted = parse_date(date_text, year_hint=year_hint, day_first=day_first)
+    # A December row on a statement that ends in January takes the period's
+    # end year from the hint, which lands it eleven months in the future.
+    if posted is not None and period_end is not None and posted > period_end + timedelta(days=7):
+        try:
+            posted = posted.replace(year=posted.year - 1)
+        except ValueError:  # 29 February
+            posted = posted - timedelta(days=365)
     amount = parse_amount(amount_text)
     description = " ".join(description_parts).strip()
 
@@ -363,8 +421,9 @@ def parse_statement(pages: list[list]) -> ParsedStatement:
         per_page.append(lines)
         all_lines.extend(lines)
 
-    result.period_start, result.period_end = _find_period(all_lines)
     result.currency = _find_currency(all_lines)
+    day_first = infer_day_first(all_lines, result.currency)
+    result.period_start, result.period_end = _find_period(all_lines, day_first=day_first)
     year_hint = result.period_end.year if result.period_end else None
 
     # A statement uses one layout throughout, so columns resolved across the
@@ -392,7 +451,10 @@ def parse_statement(pages: list[list]) -> ParsedStatement:
             if not line_matches(line, columns):
                 result.skipped_lines += 1
                 continue
-            row = _row_from_line(line, columns, index, year_hint=year_hint)
+            row = _row_from_line(
+                line, columns, index, year_hint=year_hint, day_first=day_first,
+                period_end=result.period_end,
+            )
             if row is None:
                 result.skipped_lines += 1
                 continue

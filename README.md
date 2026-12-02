@@ -16,8 +16,11 @@ Demo runs on synthetic data — Ledger AI connects to no real bank.
 
 ## What it does, end to end
 
-1. **Ingest** — CSV statements (column layout auto-detected), text-layer PDFs,
-   and receipt photos read locally with Tesseract OCR.
+1. **Ingest** — CSV statements (layout auto-detected: tested against Chase,
+   Bank of America, Amex, Capital One, Wells Fargo, Discover and U.S. Bank
+   exports, including headerless files and card exports that list purchases as
+   positive), text-layer PDF statements in US or UK date order, and receipt
+   photos read locally with Tesseract OCR.
 2. **Normalize** — merchants mapped to a stable key; re-uploading the same file
    or row is a no-op, enforced by unique constraints.
 3. **Categorize** — your own corrections, then seeded merchant rules, then an
@@ -55,7 +58,7 @@ Open <http://localhost:3000> and press **Try the demo**. Full steps are below.
 
 ## Tests
 
-**1,419 tests** — 1,109 backend (pytest, against real Postgres and Redis) and
+**1,466 tests** — 1,156 backend (pytest, against real Postgres and Redis) and
 310 frontend (vitest) — plus ruff, mypy, eslint and `tsc`, migration round-trips
 and Docker image builds, all in [CI](.github/workflows/ci.yml) on every push.
 

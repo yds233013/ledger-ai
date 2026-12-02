@@ -1,0 +1,16 @@
+Description,,Summary Amt.
+Beginning balance as of 11/01/2026,,"3,000.00"
+Total credits,,"2,489.99"
+Total debits,,"-222.65"
+Ending balance as of 11/30/2026,,"5,267.34"
+
+Date,Description,Amount,Running Bal.
+11/01/2026,Beginning balance as of 11/01/2026,,"3,000.00"
+11/03/2026,"STARBUCKS STORE 05813","-6.45","2,993.55"
+11/05/2026,"WHOLEFDS MKT #10233","-84.12","2,909.43"
+11/07/2026,"UBER   *TRIP","-23.80","2,885.63"
+11/10/2026,"NETFLIX.COM","-15.99","2,869.64"
+11/14/2026,"SHELL OIL 57445123","-52.30","2,817.34"
+11/18/2026,"AMAZON MKTPL*ZT4RQ8","-39.99","2,777.35"
+11/20/2026,"AMAZON MKTPL*ZT4RQ8 REFUND","39.99","2,817.34"
+11/25/2026,"ACME CORP PAYROLL","2,450.00","5,267.34"

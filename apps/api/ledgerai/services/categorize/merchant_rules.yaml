@@ -2,16 +2,20 @@
 # `pattern` is matched as a substring against the normalized merchant key.
 # Lower priority wins. This file is seeded into the merchant_rules table.
 #
+# Matching is on whole words (see categorize/rules.py), so a brand that banks
+# print as one word or abbreviate ("WHOLEFDS", "EXXONMOBIL", "AMZN Mktp") needs
+# that spelling listed too.
+#
 # All merchant names below are real-world brands used only as *pattern strings*
 # for classification. No brand is contacted, integrated with, or endorsed.
 
 groceries:
-  [whole foods, trader joes, safeway, kroger, publix, aldi, wegmans, sprouts,
+  [whole foods, wholefds, trader joe s, trader joes, safeway, kroger, publix, aldi, wegmans, sprouts,
    heb, ralphs, food lion, giant eagle, stop shop, harris teeter, costco,
    sams club, instacart, grocery outlet, fresh market]
 
 dining:
-  [starbucks, dunkin, blue bottle, peets coffee, chipotle, sweetgreen, panera,
+  [starbucks, mcdonald s, dunkin, blue bottle, peets coffee, chipotle, sweetgreen, panera,
    mcdonalds, burger king, wendys, taco bell, subway sandwiches, dominos,
    pizza hut, papa johns, shake shack, five guys, in n out, chick fil a,
    olive garden, cheesecake factory, doordash, uber eats, grubhub, postmates,
@@ -21,7 +25,7 @@ dining:
    coffee, bakery, brewing, tavern, bistro, grill, pub]
 
 transport:
-  [uber, lyft, shell, chevron, exxon, mobil, bp, texaco, valero, arco, sunoco,
+  [uber, exxonmobil, lyft, shell, chevron, exxon, mobil, bp, texaco, valero, arco, sunoco,
    citgo, marathon petroleum, speedway, wawa, quiktrip, parking, spothero,
    metro transit, mta, bart, caltrain, amtrak, septa, cta, wmata, zipcar,
    turo, hertz, avis, enterprise rent, budget rent, gas station, toll,
@@ -29,7 +33,7 @@ transport:
    discount tire, les schwab]
 
 shopping:
-  [amazon, target, walmart, best buy, home depot, lowes, ikea, wayfair, etsy,
+  [amazon, amzn mktp, wal mart, wm supercenter, target, walmart, best buy, home depot, lowes, ikea, wayfair, etsy,
    ebay, macys, nordstrom, kohls, tj maxx, marshalls, ross stores, old navy,
    gap, banana republic, uniqlo, zara, h m, forever 21, lululemon, nike,
    adidas, foot locker, rei, dicks sporting, bath body works, sephora, ulta,
@@ -38,7 +42,7 @@ shopping:
    petsmart]
 
 subscriptions:
-  [netflix, spotify, hulu, disney plus, disneyplus, hbo max, max com, peacock,
+  [netflix, apple com bill, spotify, hulu, disney plus, disneyplus, hbo max, max com, peacock,
    paramount plus, apple tv, apple music, apple icloud, icloud, youtube premium,
    amazon prime, audible, kindle unlimited, adobe, microsoft 365, office 365,
    dropbox, notion, figma, canva, github, openai, anthropic, chatgpt, claude ai,
@@ -48,7 +52,7 @@ subscriptions:
    headspace, ancestry, linkedin premium, zoom video, slack technologies]
 
 utilities:
-  [comcast, xfinity, spectrum, verizon, at t wireless, att wireless, t mobile,
+  [comcast, pg e, at t, xfinity, spectrum, verizon, at t wireless, att wireless, t mobile,
    tmobile, sprint, google fi, mint mobile, visible wireless, cox communications,
    centurylink, frontier communications, pge, pacific gas, con edison,
    duke energy, southern california edison, national grid, dominion energy,
@@ -70,7 +74,7 @@ health:
    medical center, hospital, clinic, teladoc, hims hers, ro health, zocdoc]
 
 entertainment:
-  [amc theatres, regal cinemas, cinemark, alamo drafthouse, movie theater,
+  [amc theatres, amc, steamgames, regal cinemas, cinemark, alamo drafthouse, movie theater,
    ticketmaster, stubhub, seatgeek, axs com, eventbrite, live nation,
    steam games, steampowered, playstation, xbox, nintendo, epic games,
    riot games, blizzard, humble bundle, twitch, patreon creator, bowling,
@@ -98,7 +102,7 @@ transfers:
    sofi invest, ally bank transfer]
 
 fees:
-  [overdraft fee, service charge, monthly maintenance fee, atm fee,
+  [overdraft fee, service fee, service charge, monthly maintenance fee, atm fee,
    foreign transaction fee, late fee, annual fee, interest charge,
    finance charge, returned item fee, wire fee, nsf fee, cash advance fee,
    account fee, minimum balance fee]

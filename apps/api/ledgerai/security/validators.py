@@ -29,14 +29,6 @@ SAFE_RESPONSE_CONTENT_TYPES = {
     "application/pdf": "application/pdf",
 }
 
-# The CSV must expose a date, a description and an amount. Everything else is
-# optional. Header matching is case/space/underscore-insensitive.
-REQUIRED_FIELD_GROUPS: dict[str, set[str]] = {
-    "date": {"date", "posteddate", "transactiondate", "postingdate", "posted"},
-    "description": {"description", "details", "memo", "narrative", "name", "payee"},
-    "amount": {"amount", "value", "debit", "credit", "amountusd"},
-}
-
 MAX_CSV_ROWS = 20_000
 
 
@@ -105,46 +97,25 @@ def decode_csv(data: bytes) -> str:
 
 
 def validate_csv_structure(data: bytes) -> dict[str, str]:
-    """Validate headers and return a mapping of logical field -> actual header.
+    """Validate the layout and return a mapping of logical field -> actual column.
 
-    Raises ValidationError with a message the UI can show verbatim.
+    Raises ValidationError with a message the UI can show verbatim. The layout
+    rules live in one place, the parser, so the upload check and the import
+    can never disagree about a file.
     """
+    from ..services.csv_parser import detect_layout  # noqa: PLC0415 - avoids an import cycle
+
     text = decode_csv(data)
     if not text.strip():
         raise ValidationError("CSV is empty")
 
-    try:
-        dialect = csv.Sniffer().sniff(text[:4096], delimiters=",;\t|")
-    except csv.Error:
-        dialect = csv.excel  # type: ignore[assignment]
+    layout = detect_layout(text)
+    mapping = dict(layout.names)
+    reader = csv.reader(io.StringIO(text), layout.dialect)
+    for _ in range((layout.header_row + 1) if layout.header_row is not None else 0):
+        next(reader, None)
 
-    reader = csv.reader(io.StringIO(text), dialect)
-    try:
-        header = next(reader)
-    except StopIteration as exc:
-        raise ValidationError("CSV has no header row") from exc
-
-    normalized = {normalize_header(col): col for col in header if col.strip()}
-    if not normalized:
-        raise ValidationError("CSV header row is blank")
-
-    mapping: dict[str, str] = {}
-    missing: list[str] = []
-    for logical, aliases in REQUIRED_FIELD_GROUPS.items():
-        match = next((normalized[a] for a in aliases if a in normalized), None)
-        if match is None:
-            missing.append(logical)
-        else:
-            mapping[logical] = match
-
-    if missing:
-        raise ValidationError(
-            "CSV is missing required column(s): "
-            + ", ".join(missing)
-            + ". Expected a date column, a description column and an amount column."
-        )
-
-    row_count = sum(1 for _ in reader)
+    row_count = sum(1 for row in reader if row)
     if row_count == 0:
         raise ValidationError("CSV contains a header but no data rows")
     if row_count > MAX_CSV_ROWS:

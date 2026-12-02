@@ -263,3 +263,33 @@ def transposed_without_balance_statement() -> bytes:
         Run(0, positions[second], claimed_second, right_align_at=X_AMOUNT_RIGHT, invisible=True)
     )
     return write_pdf([runs])
+
+
+US_ROWS = [
+    ("11/03", "STARBUCKS STORE 05813", -645, 299355),
+    ("11/05", "WHOLEFDS MKT #10233", -8412, 290943),
+    ("11/14", "SHELL OIL 57445123", -5230, 285713),
+    ("11/25", "ACME CORP PAYROLL", 245000, 530713),
+]
+
+
+def us_statement(
+    period: str = "November 1, 2026 through November 30, 2026",
+    rows: list[tuple[str, str, int, int | None]] | None = None,
+) -> bytes:
+    """An American layout: month-first "11/03" dates, a dollar summary line."""
+    runs = [
+        Run(58, 750, "SANDBOX NATIONAL BANK", size=13),
+        Run(58, 734, STAMP, size=8),
+        Run(58, 718, f"Statement Period: {period}", size=9),
+        Run(58, 706, "Account Number: ****4821    Ending balance $5,307.13", size=9),
+    ]
+    y = 680
+    for date_text, description, amount, balance in rows or US_ROWS:
+        runs.append(Run(X_DATE, y, date_text))
+        runs.append(Run(X_DESC, y, description))
+        runs.append(Run(0, y, _money(amount), right_align_at=X_AMOUNT_RIGHT))
+        if balance is not None:
+            runs.append(Run(0, y, _money(balance), right_align_at=X_BALANCE_RIGHT))
+        y -= 15
+    return write_pdf([runs])

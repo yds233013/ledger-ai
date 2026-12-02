@@ -37,9 +37,11 @@ from tests.synthetic_pdf import (
     DEFAULT_ROWS,
     STAMP,
     Run,
+    simple_statement,
     summary_page,
     transaction_page,
     transposed_without_balance_statement,
+    us_statement,
     white_amount_statement,
     write_pdf,
 )
@@ -446,3 +448,50 @@ class TestFixturesAreSynthetic:
 
     def test_the_stamp_says_it_is_not_real(self) -> None:
         assert "NOT A REAL STATEMENT" in STAMP
+
+
+class TestAmericanStatements:
+    """Month-first dates. A US statement used to import nothing at all."""
+
+    def test_month_first_rows_and_period_are_read(self) -> None:
+        result = parse(us_statement())
+        assert (result.period_start, result.period_end) == (date(2026, 11, 1), date(2026, 11, 30))
+        assert [row.posted_date for row in result.rows] == [
+            date(2026, 11, 3), date(2026, 11, 5), date(2026, 11, 14), date(2026, 11, 25),
+        ]
+        assert result.currency == "USD"
+
+    def test_a_numeric_period_is_month_first_too(self) -> None:
+        result = parse(us_statement(period="11/01/26 - 11/30/26"))
+        assert (result.period_start, result.period_end) == (date(2026, 11, 1), date(2026, 11, 30))
+        assert len(result.rows) == 4
+
+    def test_december_rows_on_a_january_statement_keep_their_year(self) -> None:
+        rows = [
+            ("12/18", "SANDBOX TRANSIT AUTHORITY", -275, 104485),
+            ("12/28", "SANDBOX GROCERS 0042", -4210, 100275),
+            ("01/04", "SANDBOX COFFEE BAR", -675, 99600),
+            ("01/09", "SANDBOX GROCERS 0042", -3036, 96564),
+        ]
+        result = parse(us_statement(period="12/15/26 - 01/14/27", rows=rows))
+        assert [row.posted_date for row in result.rows] == [
+            date(2026, 12, 18), date(2026, 12, 28), date(2027, 1, 4), date(2027, 1, 9),
+        ]
+
+
+class TestDateOrder:
+    def test_a_day_over_twelve_settles_it_whatever_the_currency(self) -> None:
+        assert parse_date("25/11/26", day_first=True) == date(2026, 11, 25)
+        assert parse_date("11/25/26", day_first=False) == date(2026, 11, 25)
+
+    def test_ambiguous_dates_follow_the_order_given(self) -> None:
+        assert parse_date("03/04/26", day_first=True) == date(2026, 4, 3)
+        assert parse_date("03/04/26", day_first=False) == date(2026, 3, 4)
+
+    def test_month_name_dates_need_no_order(self) -> None:
+        assert parse_date("Nov 3, 2026") == date(2026, 11, 3)
+        assert parse_date("3 Nov 2026") == date(2026, 11, 3)
+
+    def test_the_uk_fixtures_still_read_day_first(self) -> None:
+        result = parse(simple_statement())
+        assert result.rows[0].posted_date == date(2026, 8, 12)

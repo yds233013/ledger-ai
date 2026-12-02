@@ -45,6 +45,7 @@ _DATE_PATTERNS = (
     re.compile(r"^\d{1,2}\s+[A-Za-z]{3,9}$"),
     re.compile(r"^[A-Za-z]{3,9}\s+\d{1,2}$"),
     re.compile(r"^\d{4}-\d{2}-\d{2}$"),
+    re.compile(r"^\d{1,2}/\d{1,2}$"),  # "11/03": American statements omit the year
 )
 
 

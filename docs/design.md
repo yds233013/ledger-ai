@@ -247,7 +247,7 @@ colour rather than spending a categorical palette on redundant encoding.
 ## Testing strategy
 
 ```bash
-make test      # 1,109 backend tests (pytest) · 310 frontend tests (vitest)
+make test      # 1,156 backend tests (pytest) · 310 frontend tests (vitest)
 make lint      # ruff · mypy · eslint · tsc --noEmit
 ```
 

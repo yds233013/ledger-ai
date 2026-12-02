@@ -241,3 +241,23 @@ class TestUploadTypeDetection:
     def test_pdf_extension_with_non_pdf_content_is_rejected(self) -> None:
         with pytest.raises(ValidationError, match="not a valid PDF"):
             detect_kind("receipt.pdf", b"definitely not a pdf")
+
+
+@pytest.mark.parametrize(
+    ("printed", "expected"),
+    [
+        ("NOV 22, 2026  12:31 PM", date(2026, 11, 22)),   # capitals, as most tills print
+        ("Nov. 22, 2026", date(2026, 11, 22)),
+        ("SEPT 3, 2026", date(2026, 9, 3)),
+        ("22 NOV 2026", date(2026, 11, 22)),
+        ("11/09/26 03:17 PM", date(2026, 11, 9)),         # US month-first
+    ],
+)
+def test_receipt_dates_as_tills_print_them(printed: str, expected: date) -> None:
+    parsed = parse_receipt(make_result(["SHAKE SHACK", printed, "TOTAL 27.05"]))
+    assert parsed.posted_date == expected
+
+
+def test_a_word_that_merely_starts_like_a_month_is_not_a_date() -> None:
+    parsed = parse_receipt(make_result(["MAYFAIR DELI", "MAYO 12 2026 OZ", "TOTAL 4.00"]))
+    assert parsed.posted_date is None

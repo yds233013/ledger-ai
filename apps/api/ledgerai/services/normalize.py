@@ -213,6 +213,9 @@ def parse_date(value: str) -> date:
     text = str(value).strip()
     if not text:
         raise ValueError("Empty date")
+    # "Sept 3" and "Nov. 22" are how people print dates; strptime knows neither.
+    text = re.sub(r"(?i)\bsept\b", "Sep", text)
+    text = re.sub(r"(?i)\b([a-z]{3,9})\.(?=\s)", r"\1", text)
     for fmt in _DATE_FORMATS:
         try:
             return datetime.strptime(text, fmt).date()  # noqa: DTZ007 - date-only value

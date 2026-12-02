@@ -32,15 +32,35 @@ from ledgerai.services.categorize.taxonomy import (
 from tests.conftest import make_user
 
 API_ROOT = Path(__file__).resolve().parents[1]
-MIGRATION_PATH = API_ROOT / "alembic" / "versions" / "d2f81b6c9a37_seed_system_taxonomy.py"
+VERSIONS = API_ROOT / "alembic" / "versions"
+MIGRATION_PATH = VERSIONS / "d2f81b6c9a37_seed_system_taxonomy.py"
+# Later migrations that add rules on top of the seed, oldest first.
+RULE_ADDITIONS = [VERSIONS / "a9c3e5d71b42_real_world_merchant_rules.py"]
 
 
-def load_migration():
-    spec = importlib.util.spec_from_file_location("_taxonomy_migration", MIGRATION_PATH)
+def _load(path: Path, name: str):
+    spec = importlib.util.spec_from_file_location(name, path)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def load_migration():
+    return _load(MIGRATION_PATH, "_taxonomy_migration")
+
+
+def migrated_rules() -> list[dict]:
+    """Every rule the migrations insert, in order: the seed, then each addition."""
+    rules = list(load_migration().MERCHANT_RULES)
+    for index, path in enumerate(RULE_ADDITIONS):
+        rules += _load(path, f"_rule_addition_{index}").ADDED_MERCHANT_RULES
+    return rules
+
+
+def latest_fingerprint() -> str:
+    path = RULE_ADDITIONS[-1] if RULE_ADDITIONS else MIGRATION_PATH
+    return _load(path, "_latest_taxonomy").TAXONOMY_FINGERPRINT
 
 
 class TestTheSnapshotCannotDriftFromTheCanonicalSource:
@@ -55,15 +75,19 @@ class TestTheSnapshotCannotDriftFromTheCanonicalSource:
     """
 
     def test_the_fingerprint_matches(self) -> None:
-        assert load_migration().TAXONOMY_FINGERPRINT == TAXONOMY_FINGERPRINT
+        assert latest_fingerprint() == TAXONOMY_FINGERPRINT
 
     def test_every_category_matches(self) -> None:
         snapshot = load_migration().SYSTEM_CATEGORIES
         assert snapshot == taxonomy_payload()["categories"]
 
     def test_every_merchant_rule_matches(self) -> None:
-        snapshot = load_migration().MERCHANT_RULES
-        assert snapshot == taxonomy_payload()["merchant_rules"]
+        by_pattern = lambda rules: sorted(rules, key=lambda r: r["pattern"])  # noqa: E731
+        assert by_pattern(migrated_rules()) == by_pattern(taxonomy_payload()["merchant_rules"])
+
+    def test_an_addition_never_repeats_a_seeded_pattern(self) -> None:
+        patterns = [rule["pattern"] for rule in migrated_rules()]
+        assert len(patterns) == len(set(patterns))
 
     def test_the_fingerprint_actually_detects_a_change(self) -> None:
         """A drift check that cannot fail is not a drift check."""
@@ -120,7 +144,7 @@ class TestAgainstADatabase:
                 ),
                 {"id": uuid.uuid4(), **category},
             )
-        for rule in migration.MERCHANT_RULES:
+        for rule in migrated_rules():
             session.execute(
                 text(
                     """

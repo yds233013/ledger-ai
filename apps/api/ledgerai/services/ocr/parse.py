@@ -43,13 +43,19 @@ MONEY_LABELS: list[tuple[str, tuple[str, ...]]] = [
 CURRENCY_SYMBOLS = {"$": "USD", "€": "EUR", "£": "GBP", "¥": "JPY"}
 CURRENCY_CODES = {"USD", "EUR", "GBP", "JPY", "CAD", "AUD"}
 
+_MONTH_NAMES = (
+    "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|"
+    "sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?"
+)
+
 DATE_PATTERNS = [
     r"\b(\d{4}-\d{2}-\d{2})\b",
     r"\b(\d{1,2}/\d{1,2}/\d{4})\b",
     r"\b(\d{1,2}/\d{1,2}/\d{2})\b",
     r"\b(\d{1,2}-\d{1,2}-\d{4})\b",
-    r"\b([A-Z][a-z]{2}\s+\d{1,2},?\s+\d{4})\b",
-    r"\b(\d{1,2}\s+[A-Z][a-z]{2}\s+\d{4})\b",
+    # Month names in any case: receipts print "NOV 22, 2026" as often as "Nov".
+    rf"\b((?i:{_MONTH_NAMES})\.?\s+\d{{1,2}},?\s+\d{{4}})\b",
+    rf"\b(\d{{1,2}}\s+(?i:{_MONTH_NAMES})\.?\s+\d{{4}})\b",
 ]
 
 # Lines that are never a merchant name.

@@ -14,7 +14,9 @@ Phase 2 inserts the LLM categorizer between 3 and 4; nothing above it changes.
 
 from __future__ import annotations
 
+import re
 from decimal import Decimal
+from functools import lru_cache
 
 from .base import (
     CategorizationContext,
@@ -24,6 +26,28 @@ from .base import (
 )
 
 UNCATEGORIZED = "uncategorized"
+
+_NON_ALNUM = re.compile(r"[^a-z0-9]+")
+
+
+def _words(text: str) -> str:
+    """Lower-case words separated by single spaces: "UBER *EATS" -> "uber eats"."""
+    return _NON_ALNUM.sub(" ", text.lower()).strip()
+
+
+@lru_cache(maxsize=8192)
+def _matcher(pattern: str) -> re.Pattern[str]:
+    """Whole-word match, with an optional plural "s".
+
+    Plain substring matching put "PAYMENT THANK YOU-MOBILE" under Transport
+    ("mobil", as in Exxon Mobil) and "NECTAR" under Transport ("cta", Chicago
+    transit). Patterns now have to start and end on a word boundary.
+    """
+    return re.compile(rf"(?<![a-z0-9]){re.escape(_words(pattern))}s?(?![a-z0-9])")
+
+
+def matches(pattern: str, haystack: str) -> bool:
+    return bool(_matcher(pattern).search(haystack))
 
 # Stage 3: words that appear inside the description rather than as a brand.
 KEYWORD_HINTS: list[tuple[tuple[str, ...], str]] = [
@@ -75,9 +99,9 @@ class RuleCategorizer:
             )
 
         # 2. Seeded merchant patterns (longest first — "apple store" over "apple").
-        haystack = f"{key} {candidate.normalized_description}"
+        haystack = _words(f"{key} {candidate.normalized_description}")
         for pattern, slug in context.merchant_rules:
-            if pattern in haystack:
+            if matches(pattern, haystack):
                 return CategorySuggestion(
                     category_slug=slug,
                     confidence=CONFIDENCE_RULE,
@@ -87,7 +111,7 @@ class RuleCategorizer:
 
         # 3. Description keywords.
         for words, slug in KEYWORD_HINTS:
-            hit = next((w for w in words if w in haystack), None)
+            hit = next((w for w in words if matches(w, haystack)), None)
             if hit:
                 return CategorySuggestion(
                     category_slug=slug,
