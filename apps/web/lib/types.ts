@@ -246,6 +246,13 @@ export interface Dashboard {
   total_spend_cents: number;
   previous_spend: number;
   previous_spend_cents: number;
+  /** True while the period is the month in progress; the previous figure then covers the same days. */
+  month_to_date: boolean;
+  /** Set when the dashboard shows last month because this one barely began. */
+  period_note: string | null;
+  days_elapsed: number | null;
+  previous_label: string;
+  comparison_label: string;
   delta_cents: number;
   delta_pct: number | null;
   delta_direction: 'up' | 'down' | 'flat';

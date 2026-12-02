@@ -28,7 +28,7 @@ export function Nav() {
             href={link.href}
             aria-current={active ? 'page' : undefined}
             className={cn(
-              'rounded-lg px-3 py-1.5 text-sm font-medium transition-colors',
+              'whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition-colors',
               active
                 ? 'bg-brand-soft text-brand'
                 : 'text-ink-muted hover:bg-surface-sunken hover:text-ink',

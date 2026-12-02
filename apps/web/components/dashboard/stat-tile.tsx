@@ -11,6 +11,7 @@ export function StatTile({
   value,
   delta,
   deltaDirection,
+  deltaLabel = 'vs previous month',
   hint,
   emphasis = false,
 }: {
@@ -18,6 +19,7 @@ export function StatTile({
   value: ReactNode;
   delta?: number | null;
   deltaDirection?: 'up' | 'down' | 'flat';
+  deltaLabel?: string;
   hint?: string;
   emphasis?: boolean;
 }) {
@@ -42,7 +44,7 @@ export function StatTile({
           </span>
           <span>
             {delta === null || delta === undefined ? '—' : `${Math.abs(delta).toFixed(1)}%`}{' '}
-            <span className="font-normal text-ink-muted">vs previous month</span>
+            <span className="font-normal text-ink-muted">{deltaLabel}</span>
           </span>
         </p>
       ) : hint ? (

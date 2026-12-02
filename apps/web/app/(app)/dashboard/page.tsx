@@ -77,6 +77,12 @@ export default function DashboardPage() {
         </Link>
       </header>
 
+      {data.period_note ? (
+        <p className="rounded-lg border border-line bg-surface-sunken px-4 py-3 text-xs leading-relaxed text-ink-muted">
+          <strong className="font-medium text-ink">Period.</strong> {data.period_note}
+        </p>
+      ) : null}
+
       {data.currency_note ? (
         <p className="rounded-lg border border-line bg-surface-sunken px-4 py-3 text-xs leading-relaxed text-ink-muted">
           <strong className="font-medium text-ink">Currency.</strong> {data.currency_note}
@@ -88,16 +94,21 @@ export default function DashboardPage() {
         className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
       >
         <StatTile
-          label={`Spending — ${data.period_label} (${data.base_currency})`}
+          label={`Spending — ${data.period_label}${data.month_to_date ? ' so far' : ''} (${data.base_currency})`}
           value={formatCents(data.total_spend_cents)}
           delta={data.delta_pct}
           deltaDirection={data.delta_direction}
+          deltaLabel={data.comparison_label}
           emphasis
         />
         <StatTile
-          label="Previous month"
+          label={data.previous_label}
           value={formatCents(data.previous_spend_cents)}
-          hint={`${data.transaction_count} transactions this period`}
+          hint={
+            data.month_to_date
+              ? 'Same number of days, so the comparison is fair'
+              : 'Spending in the whole previous month'
+          }
         />
         <StatTile
           label="Income this period"

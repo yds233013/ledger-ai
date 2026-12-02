@@ -391,8 +391,9 @@ class TestIsolation:
         assert first_board["account_count"] == 3
         assert second_board["account_count"] == 3
 
-        # Independently seeded datasets: the totals cannot coincide.
-        assert first_board["total_spend_cents"] != second_board["total_spend_cents"]
+        # Totals are not compared: early in a month two datasets can both hold
+        # only the same fixed bill. Row identity below is the real isolation
+        # check.
 
         # And no row of one appears in the other's recent list.
         second_ids = {

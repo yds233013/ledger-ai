@@ -159,7 +159,11 @@ def build_transactions(
 
         # Recurring charges on stable days.
         for index, (description, amount, _freq) in enumerate(RECURRING):
-            day = min(2 + index * 3, last_day)
+            day = 2 + index * 3
+            if day > last_day:
+                # Not due yet this month. Clamping it to today used to put the
+                # whole month's rent and bills on one day early in the month.
+                continue
             cents = (
                 seasonal_electric(month_start.month, rng)
                 if "PG&E" in description
@@ -172,9 +176,15 @@ def build_transactions(
                 "account": 0 if cents > 50000 else 1,
             })
 
+        # The month in progress gets only its share of a month's purchases.
+        # Without this, day 2 of a month held a whole month of coffee and
+        # groceries. A finished month has share 1.0, so the rng sequence (and
+        # the reproducible development seed) is unchanged.
+        share = last_day / days_in_month
+
         # Variable everyday spending.
         for description, low, high, per_month in VARIABLE:
-            expected = per_month * density
+            expected = per_month * density * share
             count = max(0, int(rng.gauss(expected, expected * 0.35)))
             for _ in range(count):
                 day = rng.randint(1, last_day)
@@ -187,7 +197,7 @@ def build_transactions(
 
         # Occasional larger purchases.
         for description, low, high in OCCASIONAL:
-            if rng.random() < 0.28:
+            if rng.random() < 0.28 * share:
                 rows.append({
                     "date": month_start.replace(day=rng.randint(1, last_day)),
                     "description": description,

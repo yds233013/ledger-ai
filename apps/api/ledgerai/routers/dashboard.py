@@ -7,7 +7,7 @@ between the user's own accounts isn't counted as a purchase.
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 from fastapi import APIRouter
 from pydantic import BaseModel
@@ -109,11 +109,29 @@ class DashboardOut(BaseModel):
     # How many of open_alert_count this response actually carries, so the UI
     # can say "showing 8 of 30" rather than implying it has them all.
     alerts_shown: int = 0
+    # True while the period is the calendar month in progress. The previous
+    # figure then covers the same number of days, not the whole month, so day
+    # 2 of a month is never "97% down" against thirty full days.
+    month_to_date: bool = False
+    # Set when the dashboard shows last month because this one barely began.
+    period_note: str | None = None
+    days_elapsed: int | None = None
+    previous_label: str = "Previous month"
+    comparison_label: str = "vs previous month"
     alerts: list[AlertOut] = []
     alerts_note: str = (
         "Alerts describe unusual patterns in your own uploaded data. They are not "
         "fraud detection and do not mean anything is wrong."
     )
+
+
+# Days into a month before the dashboard switches to it.
+MIN_DAYS_BEFORE_SHOWING_NEW_MONTH = 7
+
+
+def _today() -> date:
+    """UTC, the clock the analysis date phrases and the test fixtures use."""
+    return datetime.now(UTC).date()
 
 
 def _spend_conditions(  # noqa: ANN001
@@ -157,10 +175,47 @@ async def get_dashboard(user: CurrentUser, session: DbSession) -> DashboardOut:
 
     # Anchor on the latest month that actually has data, so a demo dataset
     # never shows an empty "this month".
-    anchor = latest or date.today()
+    today = _today()
+    anchor = latest or today
     current_start, current_end = month_bounds(anchor.year, anchor.month)
+
+    # In the first days of a month there is almost nothing to show yet, so
+    # the dashboard stays on the latest full month and says why.
+    period_note: str | None = None
+    elapsed = (today - current_start).days + 1
+    if (
+        current_start <= today < current_end
+        and elapsed < MIN_DAYS_BEFORE_SHOWING_NEW_MONTH
+        and earliest is not None
+        and earliest < current_start
+    ):
+        started = current_start.strftime("%B")
+        current_start, current_end = month_bounds(
+            *shift_month(current_start, -1).timetuple()[:2]
+        )
+        day_word = "day" if elapsed == 1 else "days"
+        period_note = (
+            f"{started} is only {elapsed} {day_word} old, so this shows "
+            f"{current_start:%B}, the latest full month."
+        )
     previous_anchor = shift_month(current_start, -1)
     previous_start, previous_end = month_bounds(previous_anchor.year, previous_anchor.month)
+    previous_month_name = previous_start.strftime("%B")
+    previous_label = f"{previous_month_name} (full month)"
+    comparison_label = f"vs {previous_month_name}"
+
+    month_to_date = current_start <= today < current_end
+    days_elapsed: int | None = None
+    if month_to_date:
+        days_elapsed = (today - current_start).days + 1
+        previous_end = min(previous_end, previous_start + timedelta(days=days_elapsed - 1))
+        span = (
+            f"{previous_start:%b} 1"
+            if days_elapsed == 1
+            else f"{previous_start:%b} 1–{previous_end.day}"
+        )
+        previous_label = f"{span} (same days)"
+        comparison_label = f"vs {span}"
 
     current = (
         await session.execute(
@@ -365,13 +420,20 @@ async def get_dashboard(user: CurrentUser, session: DbSession) -> DashboardOut:
         trend=[
             TrendPoint(
                 month=month,
-                label=_pretty(month),
+                label=_pretty(month) + (
+                    " (so far)" if month_to_date and month == months[-1] else ""
+                ),
                 value=round(trend_by_month.get(month, 0) / 100, 2),
                 value_cents=trend_by_month.get(month, 0),
             )
             for month in months
         ],
         trend_months=len(months),
+        month_to_date=month_to_date,
+        period_note=period_note,
+        days_elapsed=days_elapsed,
+        previous_label=previous_label,
+        comparison_label=comparison_label,
         recent=[
             RecentTransaction(
                 id=str(row.id),

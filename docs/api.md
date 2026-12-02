@@ -1,6 +1,6 @@
 # API
 
-33 operations. The live, always-current reference is the OpenAPI document the
+41 operations. The live, always-current reference is the OpenAPI document the
 application generates:
 
 * **`/docs`** — Swagger UI, publicly reachable so a reviewer can read the API

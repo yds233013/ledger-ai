@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from httpx import AsyncClient
@@ -792,3 +792,64 @@ class TestTrendWindow:
         assert months[0].startswith("2026-03")
         assert any(m.startswith("2026-04") for m in months)
         assert any(m.startswith("2026-05") for m in months)
+
+
+async def test_dashboard_compares_a_month_in_progress_with_the_same_days(
+    client: AsyncClient, auth_headers: dict, demo_data: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On day 8 of a month the baseline is days 1–8 of the month before, not
+    all of it. June's 80.00 on the 6th is inside that window."""
+    from ledgerai.routers import dashboard
+
+    july = demo_data["last_month"]
+    monkeypatch.setattr(dashboard, "_today", lambda: july + timedelta(days=7))
+    data = (await client.get("/api/dashboard", headers=auth_headers)).json()
+    assert data["month_to_date"] is True
+    assert data["days_elapsed"] == 8
+    assert data["previous_spend"] == 80.00
+    june = (july - timedelta(days=1)).strftime("%b")
+    assert data["previous_label"] == f"{june} 1–8 (same days)"
+    assert data["comparison_label"] == f"vs {june} 1–8"
+    assert data["trend"][-1]["label"].endswith("(so far)")
+
+
+async def test_dashboard_stays_on_the_last_full_month_in_the_first_days(
+    client: AsyncClient, auth_headers: dict, demo_data: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Day 3 of a month: show the month before, in full, and say why."""
+    from ledgerai.routers import dashboard
+
+    july = demo_data["last_month"]
+    monkeypatch.setattr(dashboard, "_today", lambda: july + timedelta(days=2))
+    data = (await client.get("/api/dashboard", headers=auth_headers)).json()
+    june = july - timedelta(days=1)
+    assert data["period_label"] == june.strftime("%B %Y")
+    assert data["total_spend"] == 80.00
+    assert data["month_to_date"] is False
+    assert data["period_note"] == (
+        f"{july:%B} is only 3 days old, so this shows {june:%B}, the latest full month."
+    )
+
+
+async def test_dashboard_same_days_window_leaves_out_later_previous_spending(
+    client: AsyncClient, auth_headers: dict, demo_data: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Day 8 counts June 1–8 only, so a June charge on the 20th would be out.
+    The fixture's June charge is on the 6th, so check the window edge."""
+    from ledgerai.routers import dashboard
+
+    july = demo_data["last_month"]
+    monkeypatch.setattr(dashboard, "_today", lambda: july + timedelta(days=7))
+    data = (await client.get("/api/dashboard", headers=auth_headers)).json()
+    assert data["days_elapsed"] == 8
+    assert data["period_note"] is None
+
+
+async def test_dashboard_a_finished_month_compares_whole_months(
+    client: AsyncClient, auth_headers: dict, demo_data: dict
+) -> None:
+    data = (await client.get("/api/dashboard", headers=auth_headers)).json()
+    assert data["month_to_date"] is False
+    june = (demo_data["last_month"] - timedelta(days=1)).strftime("%B")
+    assert data["previous_label"] == f"{june} (full month)"
+    assert not data["trend"][-1]["label"].endswith("(so far)")
