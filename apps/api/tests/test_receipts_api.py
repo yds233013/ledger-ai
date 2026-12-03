@@ -475,3 +475,60 @@ class TestCurrencyWarning:
     ) -> None:
         data = (await client.get(f"/api/receipts/{receipt.id}", headers=auth_headers)).json()
         assert data["currency_warning"] is None
+
+
+class TestCategorySuggestion:
+    """A receipt arrives with its likely category already chosen, and one
+    saved without any lands in the review queue instead of vanishing."""
+
+    @staticmethod
+    def _slug(sync_db: Session, category_id: str | None) -> str | None:
+        from ledgerai.models import Category
+
+        if category_id is None:
+            return None
+        return sync_db.get(Category, uuid.UUID(category_id)).slug
+
+    async def test_merchant_rules_suggest_a_category(
+        self, client: AsyncClient, auth_headers: dict, sync_db: Session, demo_data: dict
+    ) -> None:
+        receipt = seed_receipt(sync_db, demo_data["user"], merchant="SHAKE SHACK")
+        data = (await client.get(f"/api/receipts/{receipt.id}", headers=auth_headers)).json()
+        assert self._slug(sync_db, data["suggested_category_id"]) == "dining"
+
+    async def test_the_users_own_history_wins(
+        self, client: AsyncClient, auth_headers: dict, sync_db: Session, demo_data: dict
+    ) -> None:
+        """The fixture files Sweetgreen under dining; a Sweetgreen receipt follows."""
+        receipt = seed_receipt(sync_db, demo_data["user"], merchant="Sweetgreen")
+        data = (await client.get(f"/api/receipts/{receipt.id}", headers=auth_headers)).json()
+        assert self._slug(sync_db, data["suggested_category_id"]) == "dining"
+
+    async def test_an_unknown_merchant_has_no_suggestion_and_goes_to_review(
+        self, client: AsyncClient, auth_headers: dict, sync_db: Session, demo_data: dict
+    ) -> None:
+        receipt = seed_receipt(sync_db, demo_data["user"], merchant="Zorblax Quantum Widgets")
+        data = (await client.get(f"/api/receipts/{receipt.id}", headers=auth_headers)).json()
+        assert data["suggested_category_id"] is None
+
+        created = await client.post(
+            f"/api/receipts/{receipt.id}/confirm", headers=auth_headers, json={"mode": "create"}
+        )
+        assert created.status_code == 200, created.text
+        sync_db.expire_all()
+        transaction = sync_db.get(Transaction, uuid.UUID(created.json()["transaction_id"]))
+        assert transaction is not None and transaction.needs_review is True
+
+    async def test_saving_without_a_choice_uses_the_suggestion(
+        self, client: AsyncClient, auth_headers: dict, sync_db: Session, demo_data: dict
+    ) -> None:
+        receipt = seed_receipt(sync_db, demo_data["user"], merchant="SHAKE SHACK")
+        created = await client.post(
+            f"/api/receipts/{receipt.id}/confirm", headers=auth_headers, json={"mode": "create"}
+        )
+        assert created.status_code == 200, created.text
+        sync_db.expire_all()
+        transaction = sync_db.get(Transaction, uuid.UUID(created.json()["transaction_id"]))
+        assert transaction is not None
+        assert self._slug(sync_db, str(transaction.category_id)) == "dining"
+        assert transaction.needs_review is False

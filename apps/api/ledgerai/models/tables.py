@@ -353,6 +353,11 @@ class Upload(Base, TimestampMixin):
     status: Mapped[UploadStatus] = mapped_column(
         String(16), default=UploadStatus.RECEIVED, nullable=False
     )
+    # The account the uploader said this file belongs to. NULL means "work it
+    # out": the file's own account column, then the user's first account.
+    account_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("accounts.id", ondelete="SET NULL"), nullable=True, index=True
+    )
 
     jobs: Mapped[list[ProcessingJob]] = relationship(
         back_populates="upload", cascade="all, delete-orphan"

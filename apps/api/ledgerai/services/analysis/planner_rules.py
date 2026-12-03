@@ -74,6 +74,7 @@ class UserVocabulary:
     category_slugs: dict[str, str] = field(default_factory=dict)  # slug -> display name
     merchants: list[str] = field(default_factory=list)
     account_names: dict[str, str] = field(default_factory=dict)  # id -> name
+    account_types: dict[str, str] = field(default_factory=dict)  # id -> checking|credit|savings
     # Aggregates are restricted to this; Ledger AI does not convert currencies.
     base_currency: str = "USD"
 
@@ -164,6 +165,46 @@ def _match_merchants(question: str, vocab: UserVocabulary) -> list[str]:
     return matched[:20]
 
 
+# Words in an account's name that say nothing about which account it is.
+_GENERIC_ACCOUNT_WORDS = frozenset(
+    "sandbox account accounts the my bank and of card credit debit everyday rewards "
+    "checking savings purchases receipt cash".split()
+)
+_ACCOUNT_TYPE_PHRASES = {
+    "credit": re.compile(r"\b(credit\s+card|my\s+card|the\s+card|on\s+card)\b(?!\s+payments?)"),
+    "checking": re.compile(r"\bchecking\b"),
+    "savings": re.compile(r"\bsavings\b(?!\s+rate)"),
+}
+
+
+def _match_accounts(question: str, vocab: UserVocabulary) -> list[str]:
+    """Accounts the question names: "my Amex card", "checking", "savings".
+
+    A distinctive word of the account's own name ("amex", "chase") picks that
+    account. Otherwise a type phrase picks every account of that type, read
+    from the name, since names like "Rewards Credit Card" say what they are.
+    """
+    text = question.lower()
+    by_name: list[str] = []
+    by_type: list[str] = []
+    for account_id, name in vocab.account_names.items():
+        lowered = name.lower()
+        words = {w for w in re.findall(r"[a-z0-9]+", lowered) if len(w) >= 3}
+        distinctive = words - _GENERIC_ACCOUNT_WORDS
+        if any(re.search(rf"\b{re.escape(w)}\b", text) for w in distinctive):
+            by_name.append(account_id)
+            continue
+        kind = vocab.account_types.get(account_id) or (
+            "credit" if ("credit" in words or "card" in words)
+            else "savings" if "savings" in words
+            else "checking" if "checking" in words
+            else None
+        )
+        if kind and _ACCOUNT_TYPE_PHRASES[kind].search(text):
+            by_type.append(account_id)
+    return (by_name or by_type)[:10]
+
+
 def _residual_text_query(question: str, vocab: UserVocabulary, used: list[str]) -> str | None:
     """Leftover meaningful words become a description search."""
     consumed = {w for phrase in used for w in phrase.lower().split()}
@@ -227,6 +268,8 @@ class RulePlanner:
         categories = _match_categories(text, vocab, " ".join(merchants))
         matched_filters = [f"category: {vocab.category_slugs.get(c, c)}" for c in categories]
         matched_filters += [f"merchant: {m}" for m in merchants]
+        accounts = _match_accounts(text, vocab)
+        matched_filters += [f"account: {vocab.account_names[a]}" for a in accounts]
 
         # --- intent + shape -------------------------------------------------
         metric = Metric.SUM
@@ -301,6 +344,7 @@ class RulePlanner:
         filters = Filters(
             category_slugs=categories,
             merchants=merchants,
+            account_ids=accounts,
             text_query=text_query,
             exclude_transfers=(
                 not _INCLUDE_TRANSFERS.search(text) and direction != Direction.NET
@@ -316,7 +360,7 @@ class RulePlanner:
         elif intent == Intent.SEARCH:
             limit = 50
 
-        if not categories and not merchants and not text_query:
+        if not categories and not merchants and not text_query and not accounts:
             unknown = _unrecognised_words(text)
             if unknown:
                 # Say so plainly: "Starbucks" with no Starbucks rows must not

@@ -19,7 +19,8 @@ import hashlib
 import logging
 import uuid
 from dataclasses import asdict, dataclass, field
-from datetime import timedelta
+from datetime import date, timedelta
+from functools import lru_cache
 
 from rapidfuzz import fuzz
 from sqlalchemy import and_, func, select
@@ -36,6 +37,9 @@ from ..models import (
     Transaction,
     Upload,
 )
+from .categorize.base import CategorizationContext, TransactionCandidate
+from .categorize.rules import RuleCategorizer, build_merchant_rule_index
+from .categorize.taxonomy import UNCATEGORIZED_SLUG, system_merchant_rules
 from .normalize import merchant_key, normalize_description
 
 logger = logging.getLogger(__name__)
@@ -319,6 +323,62 @@ def _score_candidate(
     return amount_score + date_score + merchant_score, signals
 
 
+async def suggest_category_id(
+    session: AsyncSession, user_id: uuid.UUID, merchant: str | None
+) -> uuid.UUID | None:
+    """The category a receipt from this merchant most likely belongs to.
+
+    The user's own history wins: if they have filed this merchant before, use
+    what they chose (a correction over an automatic one). Otherwise the seeded
+    merchant rules. None when neither knows the merchant.
+    """
+    if not merchant:
+        return None
+    key = merchant_key(merchant)
+    previous = (
+        await session.execute(
+            select(Transaction.category_id)
+            .join(Category, Transaction.category_id == Category.id)
+            .where(
+                Transaction.user_id == user_id,
+                Transaction.merchant_key == key,
+                Category.slug != UNCATEGORIZED_SLUG,
+            )
+            .order_by(Transaction.is_corrected.desc(), Transaction.updated_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if previous is not None:
+        return previous
+
+    candidate = TransactionCandidate(
+        merchant=merchant,
+        merchant_key=key,
+        normalized_description=normalize_description(merchant),
+        amount_cents=-1,
+        posted_date=date.today(),
+    )
+    suggestion = RuleCategorizer().categorize(candidate, _rule_context())
+    if suggestion.category_slug in (UNCATEGORIZED_SLUG, "income"):
+        return None
+    return (
+        await session.execute(
+            select(Category.id).where(
+                Category.slug == suggestion.category_slug, Category.user_id.is_(None)
+            )
+        )
+    ).scalar_one_or_none()
+
+
+@lru_cache(maxsize=1)
+def _rule_context() -> CategorizationContext:
+    return CategorizationContext(
+        merchant_rules=build_merchant_rule_index(
+            [(rule.pattern, rule.category_slug) for rule in system_merchant_rules()]
+        )
+    )
+
+
 async def confirm_create(
     session: AsyncSession,
     *,
@@ -340,6 +400,11 @@ async def confirm_create(
 
     account = await resolve_account(session, user_id, account_id, receipt.currency)
     merchant = receipt.merchant or "Unknown Merchant"
+    # Saved without a category: use the suggestion, and if there is none, put
+    # it in the review queue rather than filing it silently as Uncategorized.
+    chosen_by_user = category_id is not None
+    if category_id is None:
+        category_id = await suggest_category_id(session, user_id, receipt.merchant)
     description = f"Receipt: {merchant}"
 
     # NEGATIVE: a receipt records money going out.
@@ -360,9 +425,9 @@ async def confirm_create(
             merchant=merchant,
             merchant_key=merchant_key(merchant),
             category_id=category_id,
-            confidence=1,
+            confidence=1 if chosen_by_user else (0.9 if category_id else 0),
             categorized_by="receipt",
-            needs_review=False,
+            needs_review=category_id is None,
             is_corrected=False,
             dedupe_hash=receipt_dedupe_hash(receipt.id),
             source_row_index=0,

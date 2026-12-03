@@ -447,8 +447,8 @@ async def excluded_currency_counts(
 
 async def load_vocabulary(
     session: AsyncSession, user_id: uuid.UUID
-) -> tuple[dict[str, str], list[str], dict[str, str]]:
-    """Distinct categories, merchants and accounts belonging to this user.
+) -> tuple[dict[str, str], list[str], dict[str, str], dict[str, str]]:
+    """Distinct categories, merchants and accounts (names and types) of this user.
 
     This is also the exact (and only) vocabulary the Phase 2 LLM planner is
     given — names, never amounts, dates or account numbers.
@@ -473,13 +473,18 @@ async def load_vocabulary(
     ).all()
 
     account_rows = (
-        await session.execute(select(Account.id, Account.name).where(Account.user_id == user_id))
+        await session.execute(
+            select(Account.id, Account.name, Account.account_type).where(
+                Account.user_id == user_id
+            )
+        )
     ).all()
 
     return (
         {row.slug: row.name for row in category_rows},
         [row.merchant for row in merchant_rows],
         {str(row.id): row.name for row in account_rows},
+        {str(row.id): row.account_type for row in account_rows},
     )
 
 

@@ -246,3 +246,15 @@ describe('an unconfirmed receipt stays editable', () => {
     expect(screen.getByText(/confirming it creates an outflow/i)).toBeInTheDocument();
   });
 });
+
+describe('category suggestion', () => {
+  it('pre-selects the suggested category', () => {
+    const draft = draftFromReceipt(makeReceipt({ suggested_category_id: categories[0].id }));
+    expect(draft.categoryId).toBe(categories[0].id);
+  });
+
+  it('leaves the category empty when nothing is suggested', () => {
+    const draft = draftFromReceipt(makeReceipt({ suggested_category_id: null }));
+    expect(draft.categoryId).toBe('');
+  });
+});

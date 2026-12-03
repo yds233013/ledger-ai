@@ -44,6 +44,17 @@ class CategorySlice(BaseModel):
     transaction_count: int
 
 
+class AccountSlice(BaseModel):
+    """Spending in the period from one account."""
+
+    account_id: str
+    name: str
+    account_type: str
+    value: float
+    value_cents: int
+    transaction_count: int
+
+
 class TrendPoint(BaseModel):
     label: str
     month: str
@@ -91,6 +102,7 @@ class DashboardOut(BaseModel):
     total_income_cents: int
     net_cents: int
     by_category: list[CategorySlice]
+    by_account: list[AccountSlice] = []
     trend: list[TrendPoint]
     # How many months the trend actually covers, so the UI can label it
     # honestly instead of always claiming twelve.
@@ -247,6 +259,26 @@ async def get_dashboard(user: CurrentUser, session: DbSession) -> DashboardOut:
             )
         )
     ).scalar_one()
+
+    # Spending per account, same rules as the category breakdown: outflows only,
+    # transfers and card payments excluded, one currency.
+    account_rows = (
+        await session.execute(
+            _with_category(
+                select(
+                    Account.id,
+                    Account.name,
+                    Account.account_type,
+                    func.sum(func.abs(Transaction.amount_cents)).label("value"),
+                    func.count(Transaction.id).label("n"),
+                )
+            )
+            .join(Account, Transaction.account_id == Account.id)
+            .where(*_spend_conditions(user.id, current_start, current_end, base_currency))
+            .group_by(Account.id, Account.name, Account.account_type)
+            .order_by(func.sum(func.abs(Transaction.amount_cents)).desc())
+        )
+    ).all()
 
     category_rows = (
         await session.execute(
@@ -406,6 +438,17 @@ async def get_dashboard(user: CurrentUser, session: DbSession) -> DashboardOut:
         total_income=round(int(income_total or 0) / 100, 2),
         total_income_cents=int(income_total or 0),
         net_cents=int(income_total or 0) - total_cents,
+        by_account=[
+            AccountSlice(
+                account_id=str(row.id),
+                name=row.name,
+                account_type=row.account_type,
+                value=round(int(row.value) / 100, 2),
+                value_cents=int(row.value),
+                transaction_count=int(row.n),
+            )
+            for row in account_rows
+        ],
         by_category=[
             CategorySlice(
                 label=row.label,

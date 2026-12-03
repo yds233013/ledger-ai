@@ -26,9 +26,10 @@ import type {
   TransactionUpdateResult,
   Upload,
   Usage,
-} from './types';
+} from "./types";
 
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000';
+export const API_URL =
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 const REFRESH_MARGIN_MS = 60_000;
 
@@ -41,17 +42,23 @@ export class ApiError extends Error {
     readonly status: number,
   ) {
     super(message);
-    this.name = 'ApiError';
+    this.name = "ApiError";
   }
 }
 
 async function fetchToken(): Promise<string> {
-  const response = await fetch('/api/auth/token', { cache: 'no-store' });
+  const response = await fetch("/api/auth/token", { cache: "no-store" });
   if (!response.ok) {
     void handleUnauthorized();
-    throw new ApiError('Your session has expired. Redirecting you to sign in…', 401);
+    throw new ApiError(
+      "Your session has expired. Redirecting you to sign in…",
+      401,
+    );
   }
-  const data = (await response.json()) as { access_token: string; expires_in: number };
+  const data = (await response.json()) as {
+    access_token: string;
+    expires_in: number;
+  };
   cachedToken = {
     value: data.access_token,
     expiresAt: Date.now() + data.expires_in * 1000,
@@ -82,25 +89,26 @@ export function clearTokenCache(): void {
  */
 let redirecting = false;
 
-async function handleUnauthorized(reason?: 'demo-expired'): Promise<void> {
+async function handleUnauthorized(reason?: "demo-expired"): Promise<void> {
   clearTokenCache();
-  if (redirecting || typeof window === 'undefined') return;
+  if (redirecting || typeof window === "undefined") return;
   redirecting = true;
-  const { signOut } = await import('next-auth/react');
+  const { signOut } = await import("next-auth/react");
   // The reason travels in the URL so the sign-in page can explain what
   // happened. A demo that ends is not the same event as a session that was
   // revoked, and being told which one it was is the difference between
   // "expected" and "broken".
-  const callbackUrl = reason === 'demo-expired' ? '/sign-in?demo=expired' : '/sign-in';
+  const callbackUrl =
+    reason === "demo-expired" ? "/sign-in?demo=expired" : "/sign-in";
   await signOut({ callbackUrl });
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = await getAccessToken();
   const headers = new Headers(init.headers);
-  headers.set('Authorization', `Bearer ${token}`);
+  headers.set("Authorization", `Bearer ${token}`);
   if (init.body && !(init.body instanceof FormData)) {
-    headers.set('Content-Type', 'application/json');
+    headers.set("Content-Type", "application/json");
   }
 
   let response: Response;
@@ -108,23 +116,25 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     response = await fetch(`${API_URL}${path}`, { ...init, headers });
   } catch {
     throw new ApiError(
-      'Could not reach the Ledger AI API. Check that the backend is running.',
+      "Could not reach the Ledger AI API. Check that the backend is running.",
       0,
     );
   }
 
   if (response.status === 401) {
-    let detail = '';
+    let detail = "";
     try {
       const body = await response.clone().json();
-      if (typeof body?.detail === 'string') detail = body.detail;
+      if (typeof body?.detail === "string") detail = body.detail;
     } catch {
       /* non-JSON body — fall through to the generic path */
     }
-    const demoExpired = detail.toLowerCase().includes('demo session has ended');
-    void handleUnauthorized(demoExpired ? 'demo-expired' : undefined);
+    const demoExpired = detail.toLowerCase().includes("demo session has ended");
+    void handleUnauthorized(demoExpired ? "demo-expired" : undefined);
     throw new ApiError(
-      demoExpired ? detail : 'Your session has expired. Redirecting you to sign in…',
+      demoExpired
+        ? detail
+        : "Your session has expired. Redirecting you to sign in…",
       401,
     );
   }
@@ -132,7 +142,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     let detail = `Request failed (${response.status})`;
     try {
       const body = await response.json();
-      if (typeof body?.detail === 'string') detail = body.detail;
+      if (typeof body?.detail === "string") detail = body.detail;
     } catch {
       /* non-JSON error body — keep the generic message */
     }
@@ -150,7 +160,7 @@ export interface TransactionQuery {
   account_id?: string;
   category_slug?: string;
   merchant?: string;
-  review?: 'needs_review' | 'corrected' | 'reviewed';
+  review?: "needs_review" | "corrected" | "reviewed";
   /**
    * Only transactions carrying an open alert.
    *
@@ -160,8 +170,8 @@ export interface TransactionQuery {
   flagged?: boolean;
   min_amount?: number;
   max_amount?: number;
-  sort?: 'date' | 'amount' | 'merchant' | 'confidence';
-  order?: 'asc' | 'desc';
+  sort?: "date" | "amount" | "merchant" | "confidence";
+  order?: "asc" | "desc";
   limit?: number;
   offset?: number;
 }
@@ -169,12 +179,12 @@ export interface TransactionQuery {
 function toQueryString(query: object): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query) as [string, unknown][]) {
-    if (value !== undefined && value !== null && value !== '') {
+    if (value !== undefined && value !== null && value !== "") {
       params.set(key, String(value));
     }
   }
   const encoded = params.toString();
-  return encoded ? `?${encoded}` : '';
+  return encoded ? `?${encoded}` : "";
 }
 
 /**
@@ -187,57 +197,77 @@ export async function fetchAuthorizedObjectUrl(path: string): Promise<string> {
   const token = await getAccessToken();
   const response = await fetch(`${API_URL}${path}`, {
     headers: { Authorization: `Bearer ${token}` },
-    cache: 'no-store',
+    cache: "no-store",
   });
   if (!response.ok) {
-    throw new ApiError(`Could not load that file (${response.status}).`, response.status);
+    throw new ApiError(
+      `Could not load that file (${response.status}).`,
+      response.status,
+    );
   }
   return URL.createObjectURL(await response.blob());
 }
 
 export const api = {
-  dashboard: () => request<Dashboard>('/api/dashboard'),
+  dashboard: () => request<Dashboard>("/api/dashboard"),
 
   transactions: (query: TransactionQuery = {}) =>
     request<Page<Transaction>>(`/api/transactions${toQueryString(query)}`),
 
-  facets: () => request<Facets>('/api/transactions/facets'),
+  facets: () => request<Facets>("/api/transactions/facets"),
 
   updateTransaction: (
     id: string,
-    body: { merchant?: string; category_id?: string; apply_to_matching?: boolean },
+    body: {
+      merchant?: string;
+      category_id?: string;
+      apply_to_matching?: boolean;
+    },
   ) =>
     request<TransactionUpdateResult>(`/api/transactions/${id}`, {
-      method: 'PATCH',
+      method: "PATCH",
       body: JSON.stringify(body),
     }),
 
   /** How many other transactions a bulk correction would change. */
-  correctionImpact: (id: string, params: { category_id?: string; merchant?: string }) =>
+  correctionImpact: (
+    id: string,
+    params: { category_id?: string; merchant?: string },
+  ) =>
     request<CorrectionImpact>(
       `/api/transactions/${id}/correction-impact${toQueryString(params)}`,
     ),
 
-  uploads: () => request<Upload[]>('/api/uploads'),
+  uploads: () => request<Upload[]>("/api/uploads"),
 
   uploadJob: (uploadId: string) =>
-    request<Upload['job']>(`/api/uploads/${uploadId}/job`),
+    request<Upload["job"]>(`/api/uploads/${uploadId}/job`),
 
   /**
    * `kind` is required for PDFs and ignored for CSVs. The server refuses a PDF
    * that does not say which it is: guessing wrong loses data in both
    * directions — a statement read as a receipt collapses a month into one row.
    */
-  createUpload: async (file: File, kind?: 'statement' | 'receipt'): Promise<Upload> => {
+  createUpload: async (
+    file: File,
+    kind?: "statement" | "receipt",
+    account?: { accountId?: string; newName?: string; newType?: string },
+  ): Promise<Upload> => {
     const form = new FormData();
-    form.append('file', file);
-    if (kind) form.append('kind', kind);
-    return request<Upload>('/api/uploads', { method: 'POST', body: form });
+    form.append("file", file);
+    if (kind) form.append("kind", kind);
+    if (account?.accountId) form.append("account_id", account.accountId);
+    if (account?.newName) {
+      form.append("new_account_name", account.newName);
+      form.append("new_account_type", account.newType ?? "checking");
+    }
+    return request<Upload>("/api/uploads", { method: "POST", body: form });
   },
 
-  statementImports: () => request<StatementImport[]>('/api/statements'),
+  statementImports: () => request<StatementImport[]>("/api/statements"),
 
-  statementImport: (id: string) => request<StatementImport>(`/api/statements/${id}`),
+  statementImport: (id: string) =>
+    request<StatementImport>(`/api/statements/${id}`),
 
   updateStatementRow: (
     importId: string,
@@ -250,37 +280,37 @@ export const api = {
     }>,
   ) =>
     request<StatementRow>(`/api/statements/${importId}/rows/${rowId}`, {
-      method: 'PATCH',
+      method: "PATCH",
       body: JSON.stringify(body),
-      headers: { 'Content-Type': 'application/json' },
+      headers: { "Content-Type": "application/json" },
     }),
 
   confirmStatementImport: (id: string, accountId?: string) =>
     request<StatementImport>(`/api/statements/${id}/confirm`, {
-      method: 'POST',
+      method: "POST",
       body: JSON.stringify({ account_id: accountId ?? null }),
-      headers: { 'Content-Type': 'application/json' },
+      headers: { "Content-Type": "application/json" },
     }),
 
   discardStatementImport: (id: string) =>
-    request<void>(`/api/statements/${id}`, { method: 'DELETE' }),
+    request<void>(`/api/statements/${id}`, { method: "DELETE" }),
 
-  capabilities: () => request<Capabilities>('/api/analysis/capabilities'),
+  capabilities: () => request<Capabilities>("/api/analysis/capabilities"),
 
-  analysisRuns: () => request<RunSummary[]>('/api/analysis/runs'),
+  analysisRuns: () => request<RunSummary[]>("/api/analysis/runs"),
 
-  profile: () => request<Profile>('/api/settings/profile'),
+  profile: () => request<Profile>("/api/settings/profile"),
 
-  consents: () => request<ConsentState>('/api/settings/consents'),
+  consents: () => request<ConsentState>("/api/settings/consents"),
 
   acceptConsents: (consentTypes: string[]) =>
-    request<ConsentState>('/api/settings/consents', {
-      method: 'POST',
+    request<ConsentState>("/api/settings/consents", {
+      method: "POST",
       body: JSON.stringify({ consent_types: consentTypes }),
-      headers: { 'Content-Type': 'application/json' },
+      headers: { "Content-Type": "application/json" },
     }),
 
-  usage: () => request<Usage>('/api/settings/usage'),
+  usage: () => request<Usage>("/api/settings/usage"),
 
   /* --- receipts --------------------------------------------------------- */
 
@@ -308,7 +338,7 @@ export const api = {
     }>,
   ) =>
     request<ReceiptDetail>(`/api/receipts/${id}`, {
-      method: 'PATCH',
+      method: "PATCH",
       body: JSON.stringify(body),
     }),
 
@@ -317,21 +347,21 @@ export const api = {
 
   rejectCandidate: (id: string, transactionId: string) =>
     request<void>(`/api/receipts/${id}/reject-candidate`, {
-      method: 'POST',
+      method: "POST",
       body: JSON.stringify({ transaction_id: transactionId }),
     }),
 
   confirmReceipt: (
     id: string,
     body: {
-      mode: 'create' | 'link';
+      mode: "create" | "link";
       account_id?: string;
       category_id?: string;
       transaction_id?: string;
     },
   ) =>
     request<ConfirmResponse>(`/api/receipts/${id}/confirm`, {
-      method: 'POST',
+      method: "POST",
       body: JSON.stringify(body),
     }),
 
@@ -347,44 +377,49 @@ export const api = {
     const token = await getAccessToken();
     const response = await fetch(`${API_URL}/api/settings/export`, {
       headers: { Authorization: `Bearer ${token}` },
-      cache: 'no-store',
+      cache: "no-store",
     });
     if (!response.ok) {
       throw new ApiError(
         response.status === 429
-          ? 'You have requested several exports recently. Please wait a few minutes.'
+          ? "You have requested several exports recently. Please wait a few minutes."
           : `Export failed (${response.status}).`,
         response.status,
       );
     }
-    const disposition = response.headers.get('content-disposition') ?? '';
+    const disposition = response.headers.get("content-disposition") ?? "";
     const match = /filename="([^"]+)"/.exec(disposition);
-    return { blob: await response.blob(), filename: match?.[1] ?? 'ledgerai-export.zip' };
+    return {
+      blob: await response.blob(),
+      filename: match?.[1] ?? "ledgerai-export.zip",
+    };
   },
 
   deleteData: (dryRun = false) =>
-    request<DeletionResult>('/api/settings/delete-data', {
-      method: 'POST',
-      body: JSON.stringify({ confirmation: 'DELETE', dry_run: dryRun }),
+    request<DeletionResult>("/api/settings/delete-data", {
+      method: "POST",
+      body: JSON.stringify({ confirmation: "DELETE", dry_run: dryRun }),
     }),
 
   deleteAccount: (dryRun = false) =>
-    request<DeletionResult>('/api/settings/delete-account', {
-      method: 'POST',
-      body: JSON.stringify({ confirmation: 'DELETE', dry_run: dryRun }),
+    request<DeletionResult>("/api/settings/delete-account", {
+      method: "POST",
+      body: JSON.stringify({ confirmation: "DELETE", dry_run: dryRun }),
     }),
 
   deleteReceipt: (id: string) =>
-    request<{ message: string }>(`/api/receipts/${id}`, { method: 'DELETE' }),
+    request<{ message: string }>(`/api/receipts/${id}`, { method: "DELETE" }),
 
   /* --- alerts ----------------------------------------------------------- */
 
-  alerts: (statusFilter: string = 'open') =>
-    request<AlertList>(`/api/alerts${toQueryString({ status_filter: statusFilter })}`),
+  alerts: (statusFilter: string = "open") =>
+    request<AlertList>(
+      `/api/alerts${toQueryString({ status_filter: statusFilter })}`,
+    ),
 
-  updateAlert: (id: string, status: 'open' | 'dismissed' | 'resolved') =>
+  updateAlert: (id: string, status: "open" | "dismissed" | "resolved") =>
     request<unknown>(`/api/alerts/${id}`, {
-      method: 'PATCH',
+      method: "PATCH",
       body: JSON.stringify({ status }),
     }),
 };

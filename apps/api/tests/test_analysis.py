@@ -477,3 +477,41 @@ def test_more_than_an_amount_is_not_a_period_comparison(vocab: UserVocabulary) -
     from ledgerai.services.analysis.dates import _MORE_THAN_BEFORE
 
     assert not _MORE_THAN_BEFORE.search("show charges of more than $50 at amazon")
+
+
+ACCOUNTS = UserVocabulary(
+    category_slugs={"dining": "Dining & Restaurants", "transfers": "Transfers & Payments"},
+    merchants=["Amazon.com"],
+    account_names={
+        "chk": "SANDBOX — Everyday Checking",
+        "card": "SANDBOX — Rewards Credit Card",
+        "sav": "SANDBOX — Savings",
+        "amex": "Amex Gold",
+    },
+    account_types={"chk": "checking", "card": "credit", "sav": "savings", "amex": "credit"},
+)
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("how much did I spend on my amex this year", ["amex"]),
+        ("what did I spend from checking in October", ["chk"]),
+        ("how much went into savings", ["sav"]),
+        ("how much did I spend on my credit card last month", ["card", "amex"]),
+        ("how much did I spend last month", []),
+        ("what is my savings rate", []),
+        ("card payments last month", []),
+    ],
+)
+def test_questions_can_name_an_account(question: str, expected: list[str]) -> None:
+    plan, explanation = RulePlanner().plan(question, ACCOUNTS, TODAY)
+    assert sorted(plan.filters.account_ids) == sorted(expected)
+    if expected:
+        assert any(item.startswith("account: ") for item in explanation.matched_filters)
+
+
+def test_an_account_and_a_category_combine() -> None:
+    plan, _ = RulePlanner().plan("how much dining on my amex", ACCOUNTS, TODAY)
+    assert plan.filters.account_ids == ["amex"]
+    assert plan.filters.category_slugs == ["dining"]

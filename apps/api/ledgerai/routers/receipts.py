@@ -24,6 +24,7 @@ from ..services.receipts import (
     find_match_candidates,
     foreign_currency_warning,
     reject_candidate,
+    suggest_category_id,
 )
 from ..services.storage import StorageError, get_storage
 
@@ -70,6 +71,9 @@ class ReceiptDetail(ReceiptSummary):
     # is never silently attached to an arbitrary bank account.
     accounts: list[AccountOut]
     default_account_name: str
+    # Pre-selected on the review form: what this merchant was filed under
+    # before, else the merchant rules. None when neither knows it.
+    suggested_category_id: uuid.UUID | None = None
 
 
 class ReceiptUpdate(BaseModel):
@@ -185,6 +189,7 @@ async def get_receipt(
         categories=[CategoryOut.model_validate(c) for c in categories],
         accounts=[AccountOut.model_validate(a) for a in accounts],
         default_account_name=SYNTHETIC_ACCOUNT_NAME,
+        suggested_category_id=await suggest_category_id(session, user.id, receipt.merchant),
     )
 
 

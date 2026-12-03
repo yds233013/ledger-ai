@@ -72,13 +72,13 @@ export interface Facets {
 }
 
 export type JobStage =
-  | 'queued'
-  | 'extracting'
-  | 'normalizing'
-  | 'categorizing'
-  | 'analyzing'
-  | 'complete'
-  | 'failed';
+  | "queued"
+  | "extracting"
+  | "normalizing"
+  | "categorizing"
+  | "analyzing"
+  | "complete"
+  | "failed";
 
 export interface ProcessingJob {
   id: string;
@@ -103,6 +103,17 @@ export interface Upload {
   job: ProcessingJob | null;
   duplicate_of_existing?: boolean;
   message?: string | null;
+  account_id?: string | null;
+  account_name?: string | null;
+}
+
+export interface AccountSlice {
+  account_id: string;
+  name: string;
+  account_type: string;
+  value: number;
+  value_cents: number;
+  transaction_count: number;
 }
 
 export interface CategorySlice {
@@ -134,7 +145,7 @@ export interface RecentTransaction {
 
 /* --- receipts ------------------------------------------------------------ */
 
-export type ReceiptStatus = 'pending' | 'needs_review' | 'confirmed' | 'failed';
+export type ReceiptStatus = "pending" | "needs_review" | "confirmed" | "failed";
 
 export interface ReceiptSummary {
   id: string;
@@ -150,7 +161,7 @@ export interface ReceiptSummary {
   original_filename: string;
   content_type: string;
   transaction_id: string | null;
-  link_mode: 'created' | 'linked' | null;
+  link_mode: "created" | "linked" | null;
   created_at: string;
 }
 
@@ -166,6 +177,8 @@ export interface ReceiptDetail extends ReceiptSummary {
   categories: Category[];
   accounts: Account[];
   default_account_name: string;
+  /** Pre-selected category: this merchant's past category, else the rules. */
+  suggested_category_id?: string | null;
 }
 
 export interface MatchSignal {
@@ -199,7 +212,7 @@ export interface MatchCandidatesResponse {
 export interface ConfirmResponse {
   receipt_id: string;
   transaction_id: string;
-  mode: 'create' | 'link';
+  mode: "create" | "link";
   amount_cents: number;
   message: string;
 }
@@ -207,14 +220,14 @@ export interface ConfirmResponse {
 /* --- alerts --------------------------------------------------------------- */
 
 export type AlertType =
-  | 'duplicate'
-  | 'near_duplicate'
-  | 'unusual_amount'
-  | 'new_merchant'
-  | 'large_for_merchant';
+  | "duplicate"
+  | "near_duplicate"
+  | "unusual_amount"
+  | "new_merchant"
+  | "large_for_merchant";
 
-export type AlertSeverity = 'low' | 'medium' | 'high';
-export type AlertStatus = 'open' | 'dismissed' | 'resolved';
+export type AlertSeverity = "low" | "medium" | "high";
+export type AlertStatus = "open" | "dismissed" | "resolved";
 
 export interface Alert {
   id: string;
@@ -255,12 +268,14 @@ export interface Dashboard {
   comparison_label: string;
   delta_cents: number;
   delta_pct: number | null;
-  delta_direction: 'up' | 'down' | 'flat';
+  delta_direction: "up" | "down" | "flat";
   transaction_count: number;
   total_income: number;
   total_income_cents: number;
   net_cents: number;
   by_category: CategorySlice[];
+  /** Spending in the period per account, largest first. */
+  by_account?: AccountSlice[];
   trend: TrendPoint[];
   /** How many months the trend actually covers — not always 12. */
   trend_months: number;
@@ -283,13 +298,9 @@ export interface Dashboard {
 /* --- Ask Ledger ---------------------------------------------------------- */
 
 export type AnalysisStepName =
-  | 'understand'
-  | 'select'
-  | 'aggregate'
-  | 'visualize'
-  | 'explain';
+  "understand" | "select" | "aggregate" | "visualize" | "explain";
 
-export type StepStatus = 'started' | 'completed' | 'failed';
+export type StepStatus = "started" | "completed" | "failed";
 
 export interface AnalysisStepEvent {
   seq: number;
@@ -308,14 +319,14 @@ export interface ChartDatum {
 }
 
 export interface ChartSpec {
-  kind: 'bar' | 'line' | 'area' | 'pie' | 'none';
+  kind: "bar" | "line" | "area" | "pie" | "none";
   data: ChartDatum[];
   x_key: string;
   y_key: string;
   y_label: string;
   x_label: string;
   title: string;
-  value_format: 'currency' | 'number';
+  value_format: "currency" | "number";
   stacked: boolean;
   colors: string[];
 }
@@ -339,7 +350,7 @@ export interface Comparison {
   delta: number;
   delta_cents: number;
   delta_pct: number | null;
-  direction: 'up' | 'down' | 'flat';
+  direction: "up" | "down" | "flat";
 }
 
 export interface AnalysisResultData {
@@ -493,7 +504,7 @@ export interface StatementRow {
   description: string;
   amount_cents: number;
   balance_cents: number | null;
-  direction: 'debit' | 'credit';
+  direction: "debit" | "credit";
   confidence: number;
   flags: string[];
   excluded: boolean;
@@ -510,7 +521,7 @@ export interface StatementRow {
  */
 export interface StatementImport {
   id: string;
-  status: 'parsing' | 'needs_review' | 'committed' | 'failed';
+  status: "parsing" | "needs_review" | "committed" | "failed";
   page_count: number;
   table_pages: number;
   skipped_lines: number;

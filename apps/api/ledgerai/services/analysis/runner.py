@@ -207,11 +207,14 @@ class AnalysisRunner:
                     yield event
                 return
 
-            slugs, merchants, accounts = await load_vocabulary(self._session, self._user_id)
+            slugs, merchants, accounts, account_types = await load_vocabulary(
+                self._session, self._user_id
+            )
             vocab = UserVocabulary(
                 category_slugs=slugs,
                 merchants=merchants,
                 account_names=accounts,
+                account_types=account_types,
                 base_currency=self._base_currency,
             )
             refined_from_question: str | None = None

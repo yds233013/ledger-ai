@@ -292,7 +292,8 @@ async def confirm_import(
         )
 
     user_id = user.id
-    account_id = payload.account_id
+    # An account picked on this screen wins; otherwise the one chosen at upload.
+    account_id = payload.account_id or record.account_id
     record_id = record.id
 
     def _row_total(sync_session: Session, import_id: uuid.UUID) -> int:

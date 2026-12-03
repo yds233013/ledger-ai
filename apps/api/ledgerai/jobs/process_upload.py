@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 
 from ..db import sync_session
 from ..models import (
+    Account,
     JobStage,
     ProcessingJob,
     Receipt,
@@ -155,7 +156,14 @@ def process_upload(upload_id: str, job_id: str) -> dict[str, int | str]:
             # Parsing already produced normalized descriptions, merchants,
             # integer-cent amounts and parsed dates. This stage resolves the
             # destination account and the categorization lookup tables.
-            account = resolve_account(session, upload.user_id, _dominant_hint(parsed))
+            # The account the uploader chose wins; otherwise the file's own
+            # account column, then the user's first account.
+            chosen = session.get(Account, upload.account_id) if upload.account_id else None
+            account = (
+                chosen
+                if chosen is not None and chosen.user_id == upload.user_id
+                else resolve_account(session, upload.user_id, _dominant_hint(parsed))
+            )
             context = build_context(session, upload.user_id)
             category_ids = resolve_category_ids(session)
 
@@ -363,6 +371,9 @@ def _process_statement(
         parsed=parsed,
         verification=verification,
     )
+    # Remembered for the review screen's confirm, which imports into it.
+    if upload.account_id is not None and record.account_id is None:
+        record.account_id = upload.account_id
 
     _set_stage(session, job, JobStage.ANALYZING)
     upload.status = UploadStatus.COMPLETE

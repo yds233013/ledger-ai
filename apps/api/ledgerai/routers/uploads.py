@@ -14,14 +14,14 @@ from datetime import datetime
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile, status
 from pydantic import BaseModel
 from rq import Retry
-from sqlalchemy import desc
+from sqlalchemy import desc, func, select
 from sqlalchemy.exc import IntegrityError
 
 from ..config import settings
 from ..deps import CurrentUser, DbSession, SyncSessionFactory
 from ..jobs.process_upload import mark_job_failed, process_upload
 from ..jobs.queue import get_queue
-from ..models import JobStage, ProcessingJob, Upload, UploadKind, UploadStatus
+from ..models import Account, JobStage, ProcessingJob, Upload, UploadKind, UploadStatus
 from ..security.filenames import build_storage_key, sanitize_filename
 from ..security.ratelimit import UPLOAD_LIMIT, enforce
 from ..security.validators import (
@@ -78,6 +78,8 @@ class UploadOut(BaseModel):
     job: JobOut | None = None
     duplicate_of_existing: bool = False
     message: str | None = None
+    account_id: uuid.UUID | None = None
+    account_name: str | None = None
 
 
 def _discard_object(storage_key: str) -> None:
@@ -112,6 +114,9 @@ async def create_upload(
     factory: SyncSessionFactory,
     file: UploadFile = File(...),
     kind_hint: str | None = Form(default=None, alias='kind'),
+    account_id: str | None = Form(default=None),
+    new_account_name: str | None = Form(default=None, max_length=120),
+    new_account_type: str | None = Form(default=None),
 ) -> UploadOut:
     # Uploads are the widest attack surface here: they consume storage, worker
     # time and OCR cycles. Budgeted per user, not per IP.
@@ -198,6 +203,13 @@ async def create_upload(
             headers={"X-Rejected-Categories": ",".join(findings.categories)},
         )
 
+    # Which account the rows belong to: one the user picked, or one they are
+    # creating now. Settled before anything is stored, so a bad choice costs
+    # nothing to refuse.
+    destination = await _destination_account(
+        session, user.id, account_id, new_account_name, new_account_type
+    )
+
     content_hash = compute_content_hash(data)
 
     # Idempotency: identical bytes for this user are the same upload.
@@ -267,6 +279,10 @@ async def create_upload(
         storage_key=storage_key,
         status=UploadStatus.PROCESSING,
     )
+    if destination is not None:
+        session.add(destination)
+        await session.flush()
+        upload.account_id = destination.id
     session.add(upload)
 
     try:
@@ -332,6 +348,62 @@ async def create_upload(
         status=upload.status,
         created_at=upload.created_at,
         job=JobOut.model_validate(job, from_attributes=True),
+        account_id=destination.id if destination is not None else None,
+        account_name=destination.name if destination is not None else None,
+    )
+
+
+ACCOUNT_TYPES = ("checking", "credit", "savings")
+
+
+async def _destination_account(
+    session,  # noqa: ANN001
+    user_id: uuid.UUID,
+    account_id: str | None,
+    new_name: str | None,
+    new_type: str | None,
+) -> Account | None:
+    """The account an upload's rows go to, or None to let the import decide.
+
+    An id must be one of the user's own accounts — anything else reads as "not
+    found", never as "not yours". A new name that matches an existing account
+    (ignoring case) reuses it rather than failing on the unique name.
+    """
+    if account_id:
+        try:
+            wanted = uuid.UUID(account_id)
+        except ValueError as exc:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Account not found") from exc
+        account = await session.get(Account, wanted)
+        if account is None or account.user_id != user_id:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Account not found")
+        return account
+
+    name = (new_name or "").strip()
+    if not name:
+        return None
+    kind = (new_type or "checking").strip().lower()
+    if kind not in ACCOUNT_TYPES:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Account type must be checking, credit or savings.",
+        )
+    existing = (
+        await session.execute(
+            select(Account).where(
+                Account.user_id == user_id, func.lower(Account.name) == name.lower()
+            )
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        return existing
+    return Account(
+        user_id=user_id,
+        name=name[:120],
+        institution="Added by you",
+        account_type=kind,
+        mask="0000",
+        currency="USD",
     )
 
 
@@ -344,6 +416,12 @@ async def list_uploads(user: CurrentUser, session: DbSession) -> list[UploadOut]
     jobs = (
         await session.execute(user_jobs(user.id).order_by(desc(ProcessingJob.created_at)))
     ).scalars().all()
+    names: dict[uuid.UUID, str] = {
+        row.id: row.name
+        for row in await session.execute(
+            select(Account.id, Account.name).where(Account.user_id == user.id)
+        )
+    }
     latest: dict[uuid.UUID, ProcessingJob] = {}
     for job in jobs:
         latest.setdefault(job.upload_id, job)
@@ -361,6 +439,8 @@ async def list_uploads(user: CurrentUser, session: DbSession) -> list[UploadOut]
                 if upload.id in latest
                 else None
             ),
+            account_id=upload.account_id,
+            account_name=names.get(upload.account_id) if upload.account_id else None,
         )
         for upload in uploads
     ]
