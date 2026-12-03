@@ -132,6 +132,11 @@ export default function ReceiptsPage() {
       setNotice({ tone: "ok", text: result.message });
       setLinkingId(null);
       void queryClient.invalidateQueries({ queryKey: queryKeys.receiptsAll });
+      // The open receipt lives under its own key; refetch it so the form
+      // locks and stops offering "Create transaction" for a done receipt.
+      if (selectedId) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.receipt(selectedId) });
+      }
       void queryClient.invalidateQueries({
         queryKey: queryKeys.transactionsAll,
       });

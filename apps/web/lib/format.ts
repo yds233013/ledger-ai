@@ -6,6 +6,27 @@ const currency = new Intl.NumberFormat('en-US', {
   minimumFractionDigits: 2,
 });
 
+const byCurrency = new Map<string, Intl.NumberFormat>([['USD', currency]]);
+
+/** A formatter for one ISO currency code; unknown codes fall back to USD. */
+function formatterFor(code: string | null | undefined): Intl.NumberFormat {
+  const key = (code || 'USD').toUpperCase();
+  let formatter = byCurrency.get(key);
+  if (!formatter) {
+    try {
+      formatter = new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: key,
+        minimumFractionDigits: 2,
+      });
+    } catch {
+      formatter = currency;
+    }
+    byCurrency.set(key, formatter);
+  }
+  return formatter;
+}
+
 const compact = new Intl.NumberFormat('en-US', {
   style: 'currency',
   currency: 'USD',
@@ -13,8 +34,8 @@ const compact = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 1,
 });
 
-export function formatCents(cents: number): string {
-  return currency.format(cents / 100);
+export function formatCents(cents: number, currencyCode?: string | null): string {
+  return formatterFor(currencyCode).format(cents / 100);
 }
 
 export function formatMoney(amount: number): string {
@@ -22,8 +43,8 @@ export function formatMoney(amount: number): string {
 }
 
 /** Spending is stored as a negative amount; show it as a positive magnitude. */
-export function formatSpend(cents: number): string {
-  return currency.format(Math.abs(cents) / 100);
+export function formatSpend(cents: number, currencyCode?: string | null): string {
+  return formatterFor(currencyCode).format(Math.abs(cents) / 100);
 }
 
 export function formatCompact(amount: number): string {

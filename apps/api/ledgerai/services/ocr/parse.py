@@ -299,7 +299,16 @@ def _apply_consistency(parsed: ParsedReceipt) -> None:
             + (parsed.tax_cents or 0)
             + (parsed.tip_cents or 0)
         )
-        parsed.notes["consistency"] = (
+        note = (
             f"Subtotal + tax + tip is {parts / 100:.2f}, but the total reads "
             f"{(parsed.total_cents or 0) / 100:.2f}. Please check these figures."
         )
+        # The total is the line people check first and the one that becomes
+        # the transaction, so say what the subtotal would be if it is right.
+        # Only a hint: nothing is changed without the person confirming it.
+        implied = (
+            (parsed.total_cents or 0) - (parsed.tax_cents or 0) - (parsed.tip_cents or 0)
+        )
+        if parsed.total_cents is not None and 0 < implied != parsed.subtotal_cents:
+            note += f" If the total is right, the subtotal would be {implied / 100:.2f}."
+        parsed.notes["consistency"] = note

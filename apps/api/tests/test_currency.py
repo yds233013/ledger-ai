@@ -111,6 +111,18 @@ class TestAskLedgerCurrency:
         assert "EUR" in caveats
         assert "does not convert" in caveats
 
+    async def test_only_rows_matching_the_question_are_reported_as_left_out(
+        self, client: AsyncClient, auth_headers: dict
+    ) -> None:
+        """The EUR charge is Shopping; a groceries answer did not leave it out."""
+        response = await client.post(
+            "/api/analysis/runs",
+            headers=auth_headers,
+            json={"question": "How much did I spend on groceries last month?", "use_cache": False},
+        )
+        result = next(data for name, data in parse_sse(response.text) if name == "result")
+        assert "EUR" not in " ".join(result["caveats"])
+
     async def test_understanding_step_states_the_currency(
         self, client: AsyncClient, auth_headers: dict
     ) -> None:

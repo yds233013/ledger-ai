@@ -114,7 +114,7 @@ export default function DashboardPage() {
       >
         <StatTile
           label={`Spending — ${data.period_label}${data.month_to_date ? " so far" : ""} (${data.base_currency})`}
-          value={formatCents(data.total_spend_cents)}
+          value={formatCents(data.total_spend_cents, data.base_currency)}
           delta={data.delta_pct}
           deltaDirection={data.delta_direction}
           deltaLabel={data.comparison_label}
@@ -122,7 +122,7 @@ export default function DashboardPage() {
         />
         <StatTile
           label={data.previous_label}
-          value={formatCents(data.previous_spend_cents)}
+          value={formatCents(data.previous_spend_cents, data.base_currency)}
           hint={
             data.month_to_date
               ? "Same number of days, so the comparison is fair"
@@ -131,7 +131,7 @@ export default function DashboardPage() {
         />
         <StatTile
           label="Income this period"
-          value={formatCents(data.total_income_cents)}
+          value={formatCents(data.total_income_cents, data.base_currency)}
           hint="Deposits and payroll"
         />
         <StatTile
@@ -234,7 +234,7 @@ export default function DashboardPage() {
                   }`}
                 >
                   {transaction.amount_cents > 0 ? "+" : "−"}
-                  {formatSpend(transaction.amount_cents)}
+                  {formatSpend(transaction.amount_cents, transaction.currency)}
                 </span>
               </li>
             ))}

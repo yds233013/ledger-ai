@@ -48,3 +48,19 @@ describe('confidenceLabel', () => {
     expect(confidenceLabel(0).label).toBe('Low');
   });
 });
+
+describe('amounts in their own currency', () => {
+  it('shows a euro amount with the euro sign, never as dollars', () => {
+    expect(formatSpend(-3291, 'EUR')).toBe('€32.91');
+    expect(formatCents(-3291, 'EUR')).toBe('-€32.91');
+  });
+
+  it('defaults to dollars when no currency is given', () => {
+    expect(formatSpend(-3291)).toBe('$32.91');
+    expect(formatSpend(-3291, null)).toBe('$32.91');
+  });
+
+  it('falls back to dollars for a code the browser does not know', () => {
+    expect(formatSpend(-100, 'NOT-A-CODE')).toBe('$1.00');
+  });
+});

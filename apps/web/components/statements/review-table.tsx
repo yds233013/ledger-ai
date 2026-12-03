@@ -31,10 +31,13 @@ export function ReviewTable({
   importId,
   rows,
   editable,
+  currency = null,
 }: {
   importId: string;
   rows: StatementRow[];
   editable: boolean;
+  /** The statement's currency, so a euro statement is not shown in dollars. */
+  currency?: string | null;
 }) {
   const queryClient = useQueryClient();
   const [pending, setPending] = useState<string | null>(null);
@@ -107,10 +110,10 @@ export function ReviewTable({
                 </Badge>
               </td>
               <td className="whitespace-nowrap px-4 py-3 text-right font-medium tabular-nums text-ink">
-                {formatCents(row.amount_cents)}
+                {formatCents(row.amount_cents, currency)}
               </td>
               <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-ink-muted">
-                {row.balance_cents === null ? '—' : formatCents(row.balance_cents)}
+                {row.balance_cents === null ? '—' : formatCents(row.balance_cents, currency)}
               </td>
               <td className="px-4 py-3">
                 {row.edited ? (

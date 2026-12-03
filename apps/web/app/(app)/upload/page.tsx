@@ -104,8 +104,8 @@ export default function UploadPage() {
         setNotice({
           tone: "info",
           text: result.account_name
-            ? `${result.original_filename} queued for processing into ${result.account_name}.`
-            : `${result.original_filename} queued for processing.`,
+            ? `${result.original_filename} uploaded into ${result.account_name}. Its progress is shown in Upload history below.`
+            : `${result.original_filename} uploaded. Its progress is shown in Upload history below.`,
         });
       }
       // A newly named account now exists: pick it for the next file too.

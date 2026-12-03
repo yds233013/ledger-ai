@@ -66,7 +66,7 @@ export function MatchCandidates({
                 <p className="text-sm font-medium text-ink">{candidate.merchant}</p>
                 <p className="mt-0.5 text-xs text-ink-muted">
                   {formatShortDate(candidate.posted_date)} ·{' '}
-                  {formatSpend(candidate.amount_cents)} {candidate.currency} ·{' '}
+                  {formatSpend(candidate.amount_cents, candidate.currency)} ·{' '}
                   {candidate.account_name}
                 </p>
                 <p className="mt-0.5 text-xs text-ink-faint">

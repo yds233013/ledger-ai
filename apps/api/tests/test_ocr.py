@@ -155,6 +155,16 @@ class TestConsistencyAndConfidence:
         assert parsed.needs_review is True
         assert "but the total" in parsed.notes["consistency"]
 
+    def test_mismatch_suggests_the_subtotal_the_total_implies(self) -> None:
+        """A blurry photo read 21.17 as 24.47; the hint names the right value."""
+        parsed = parse_receipt(
+            make_result(["SHAKE SHACK", "NOV 22, 2026", "SUBTOTAL 24.47",
+                         "SALES TAX 1.88", "TIP 4.00", "TOTAL 27.05"])
+        )
+        assert parsed.subtotal_cents == 2447  # nothing is silently changed
+        assert parsed.needs_review is True
+        assert "the subtotal would be 21.17" in parsed.notes["consistency"]
+
     def test_low_confidence_words_force_review(self) -> None:
         parsed = parse_receipt(make_result(CLEAN_RECEIPT, confidence=0.40))
         assert parsed.needs_review is True

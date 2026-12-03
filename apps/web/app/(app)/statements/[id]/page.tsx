@@ -141,7 +141,7 @@ export default function StatementReviewPage() {
 
       <Card>
         <CardHeader title="Transactions read from this statement" />
-        <ReviewTable importId={id} rows={rows} editable={!committed} />
+        <ReviewTable importId={id} rows={rows} editable={!committed} currency={data.currency} />
       </Card>
 
       {error ? (

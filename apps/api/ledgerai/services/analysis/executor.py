@@ -123,7 +123,11 @@ class ExecutionResult:
 
 
 def _base_conditions(
-    user_id: uuid.UUID, plan: AnalysisPlan, period: DateRange
+    user_id: uuid.UUID,
+    plan: AnalysisPlan,
+    period: DateRange,
+    *,
+    other_currencies: bool = False,
 ) -> list[Any]:
     """The predicate list every query path shares.
 
@@ -135,7 +139,11 @@ def _base_conditions(
         # One currency, always. This lives in the shared predicate builder for
         # the same reason user_id does: no query path can forget it, so no
         # aggregate can ever add USD to EUR.
-        Transaction.currency == plan.currency,
+        (
+            Transaction.currency != plan.currency
+            if other_currencies
+            else Transaction.currency == plan.currency
+        ),
         Transaction.posted_date >= period.start,
         Transaction.posted_date <= period.end,
     ]
@@ -428,18 +436,16 @@ async def excluded_currency_counts(
     """Transactions in the window that another currency put out of scope.
 
     Reported to the user rather than silently dropped — an aggregate that
-    quietly ignores rows is worse than one that says what it left out.
+    quietly ignores rows is worse than one that says what it left out. Only
+    rows that match every other part of the question count: a euro book
+    purchase is not "left out" of a groceries total.
     """
+    stmt = _with_joins(select(Transaction.currency, func.count(Transaction.id)), plan)
     rows = (
         await session.execute(
-            select(Transaction.currency, func.count(Transaction.id))
-            .where(
-                Transaction.user_id == user_id,
-                Transaction.currency != plan.currency,
-                Transaction.posted_date >= plan.date_range.start,
-                Transaction.posted_date <= plan.date_range.end,
-            )
-            .group_by(Transaction.currency)
+            stmt.where(
+                *_base_conditions(user_id, plan, plan.date_range, other_currencies=True)
+            ).group_by(Transaction.currency)
         )
     ).all()
     return {row[0]: int(row[1]) for row in rows}

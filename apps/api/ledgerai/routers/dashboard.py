@@ -68,6 +68,7 @@ class RecentTransaction(BaseModel):
     merchant: str
     amount: float
     amount_cents: int
+    currency: str
     category: str
     color: str
     needs_review: bool
@@ -323,6 +324,7 @@ async def get_dashboard(user: CurrentUser, session: DbSession) -> DashboardOut:
                 Transaction.posted_date,
                 Transaction.merchant,
                 Transaction.amount_cents,
+                Transaction.currency,
                 Transaction.needs_review,
                 func.coalesce(Category.name, "Uncategorized").label("category"),
                 func.coalesce(Category.color, "#64748b").label("color"),
@@ -484,6 +486,7 @@ async def get_dashboard(user: CurrentUser, session: DbSession) -> DashboardOut:
                 merchant=row.merchant,
                 amount=round(row.amount_cents / 100, 2),
                 amount_cents=row.amount_cents,
+                currency=row.currency,
                 category=row.category,
                 color=row.color,
                 needs_review=row.needs_review,

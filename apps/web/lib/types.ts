@@ -138,6 +138,8 @@ export interface RecentTransaction {
   merchant: string;
   amount: number;
   amount_cents: number;
+  /** ISO code of this row's own currency; it is never converted. */
+  currency: string;
   category: string;
   color: string;
   needs_review: boolean;

@@ -119,7 +119,7 @@ export function TransactionRow({
           )}
         >
           {transaction.amount_cents > 0 ? '+' : '−'}
-          {formatSpend(transaction.amount_cents)}
+          {formatSpend(transaction.amount_cents, transaction.currency)}
         </td>
       </tr>
 

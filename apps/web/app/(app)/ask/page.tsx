@@ -251,13 +251,46 @@ export default function AskPage() {
                   result={state.result}
                   aiEnabled={capabilities.data?.ai_enabled ?? false}
                 />
-                {state.result.refinements?.length ? (
+                {followUpOf || state.result.refinements?.length ? (
                   <Card className="p-4">
-                    <RefinementChips
-                      chips={state.result.refinements}
-                      disabled={streaming}
-                      onRefine={(chip) => refine(chip.key, chip.label)}
-                    />
+                    {followUpOf ? (
+                      <form
+                        aria-label="Follow-up under the answer"
+                        className="flex gap-2"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          submit(draft);
+                        }}
+                      >
+                        <label htmlFor="follow-up-below" className="sr-only">
+                          Ask a follow-up
+                        </label>
+                        <input
+                          id="follow-up-below"
+                          value={draft}
+                          disabled={streaming}
+                          onChange={(event) => setDraft(event.target.value)}
+                          placeholder="Ask a follow-up, e.g. what about last month?"
+                          className="input flex-1"
+                        />
+                        <button
+                          type="submit"
+                          disabled={streaming || draft.trim().length < 2}
+                          className="btn-primary"
+                        >
+                          Ask
+                        </button>
+                      </form>
+                    ) : null}
+                    {state.result.refinements?.length ? (
+                      <div className={followUpOf ? 'mt-4' : undefined}>
+                        <RefinementChips
+                          chips={state.result.refinements}
+                          disabled={streaming}
+                          onRefine={(chip) => refine(chip.key, chip.label)}
+                        />
+                      </div>
+                    ) : null}
                   </Card>
                 ) : null}
               </div>
