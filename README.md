@@ -58,8 +58,8 @@ Open <http://localhost:3000> and press **Try the demo**. Full steps are below.
 
 ## Tests
 
-**1,505 tests** — 1,183 backend (pytest, against real Postgres and Redis) and
-322 frontend (vitest) — plus ruff, mypy, eslint and `tsc`, migration round-trips
+**1,513 tests** — 1,183 backend (pytest, against real Postgres and Redis) and
+330 frontend (vitest) — plus ruff, mypy, eslint and `tsc`, migration round-trips
 and Docker image builds, all in [CI](.github/workflows/ci.yml) on every push.
 
 ```bash

@@ -23,18 +23,7 @@ import { ApiError, api } from "@/lib/api-client";
 import { formatBytes, formatDate } from "@/lib/format";
 import { queryKeys } from "@/lib/query-keys";
 import type { Upload } from "@/lib/types";
-
-/** Poll only while a job is genuinely in flight. */
-const ACTIVE_STAGES = new Set([
-  "queued",
-  "extracting",
-  "normalizing",
-  "categorizing",
-]);
-
-function isActive(upload: Upload): boolean {
-  return upload.job ? ACTIVE_STAGES.has(upload.job.stage) : false;
-}
+import { isActive } from "@/lib/upload-status";
 
 export default function UploadPage() {
   const queryClient = useQueryClient();
