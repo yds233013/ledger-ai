@@ -515,3 +515,18 @@ def test_an_account_and_a_category_combine() -> None:
     plan, _ = RulePlanner().plan("how much dining on my amex", ACCOUNTS, TODAY)
     assert plan.filters.account_ids == ["amex"]
     assert plan.filters.category_slugs == ["dining"]
+
+
+def test_an_account_type_without_a_phrase_never_breaks_a_question() -> None:
+    """The receipt holding account has type "cash". Looking that type up
+    unguarded raised KeyError, so every question failed once a receipt was
+    saved — this one included, though it names no account at all."""
+    vocab = UserVocabulary(
+        category_slugs={"dining": "Dining & Restaurants"},
+        account_names={"cash": "Cash / Receipt Purchases", "amex": "Amex Gold"},
+        account_types={"cash": "cash", "amex": "credit"},
+    )
+    plan, _ = RulePlanner().plan("how much did I spend last month", vocab, TODAY)
+    assert plan.filters.account_ids == []
+    plan, _ = RulePlanner().plan("how much did I spend on my amex in november", vocab, TODAY)
+    assert plan.filters.account_ids == ["amex"]

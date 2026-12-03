@@ -200,7 +200,10 @@ def _match_accounts(question: str, vocab: UserVocabulary) -> list[str]:
             else "checking" if "checking" in words
             else None
         )
-        if kind and _ACCOUNT_TYPE_PHRASES[kind].search(text):
+        # Unknown types (the receipt holding account is "cash") have no phrase;
+        # indexing blindly crashed every question once a receipt was saved.
+        phrase = _ACCOUNT_TYPE_PHRASES.get(kind) if kind else None
+        if phrase is not None and phrase.search(text):
             by_type.append(account_id)
     return (by_name or by_type)[:10]
 

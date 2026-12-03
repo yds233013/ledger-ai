@@ -8,6 +8,7 @@ const TYPE_LABEL: Record<string, string> = {
   checking: "Checking",
   credit: "Credit card",
   savings: "Savings",
+  cash: "Cash",
 };
 
 /**

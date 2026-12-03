@@ -100,3 +100,29 @@ async def test_dashboard_splits_spending_by_account(
     assert data["by_account"], data
     assert sum(item["value_cents"] for item in data["by_account"]) == data["total_spend_cents"]
     assert data["by_account"][0]["name"] == demo_data["account"].name
+
+
+async def test_questions_still_work_once_a_receipt_account_exists(
+    client: AsyncClient, auth_headers: dict, sync_db: Session, demo_data: dict
+) -> None:
+    """Saving a receipt creates a "cash" account. Its type has no question
+    phrase, and an unguarded lookup made every question fail afterwards."""
+    sync_db.add(
+        Account(
+            user_id=demo_data["user"].id,
+            name="Cash / Receipt Purchases",
+            institution="Ledger AI",
+            account_type="cash",
+            mask="0000",
+            currency="USD",
+            is_synthetic=True,
+        )
+    )
+    sync_db.commit()
+    for question in ("how much did I spend last month", "how much on my checking last month"):
+        response = await client.post(
+            "/api/analysis/runs", headers=auth_headers, json={"question": question}
+        )
+        assert response.status_code == 200
+        assert "event: error" not in response.text, response.text[-400:]
+        assert "event: result" in response.text
