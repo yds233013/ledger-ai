@@ -12,6 +12,11 @@ import { clerkConfigured } from '@/lib/clerk-config';
  * unconfigured deployment renders no GitHub button at all, rather than one
  * that fails after the user commits to it.
  */
+// Email/password sign-in exists for local development and the seeded dev
+// account. The deployed demo hides it unless a deployment opts back in.
+const passwordSignInEnabled =
+  process.env.NODE_ENV !== 'production' || process.env.ENABLE_PASSWORD_SIGN_IN === 'true';
+
 export default function SignInPage() {
   return (
     <div className="grid min-h-screen place-items-center px-4 py-12">
@@ -31,7 +36,11 @@ export default function SignInPage() {
 
         <div className="card p-6">
           <Suspense fallback={<div className="h-80" />}>
-            <SignInForm githubEnabled={githubEnabled} betaEnabled={clerkConfigured} />
+            <SignInForm
+              githubEnabled={githubEnabled}
+              betaEnabled={clerkConfigured}
+              passwordEnabled={passwordSignInEnabled}
+            />
           </Suspense>
         </div>
 

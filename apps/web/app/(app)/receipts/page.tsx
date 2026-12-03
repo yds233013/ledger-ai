@@ -1,16 +1,16 @@
-'use client';
+"use client";
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
 
 import {
   ReceiptFieldEditor,
   type ReceiptDraft,
   draftFromReceipt,
-} from '@/components/receipts/field-editor';
-import { MatchCandidates } from '@/components/receipts/match-candidates';
-import { ReceiptImage } from '@/components/receipts/receipt-image';
+} from "@/components/receipts/field-editor";
+import { MatchCandidates } from "@/components/receipts/match-candidates";
+import { ReceiptImage } from "@/components/receipts/receipt-image";
 import {
   Badge,
   Card,
@@ -19,17 +19,17 @@ import {
   ErrorState,
   Skeleton,
   Spinner,
-} from '@/components/ui/primitives';
-import { api } from '@/lib/api-client';
-import { cn } from '@/lib/cn';
-import { formatShortDate } from '@/lib/format';
-import { queryKeys } from '@/lib/query-keys';
-import type { ReceiptSummary } from '@/lib/types';
+} from "@/components/ui/primitives";
+import { api } from "@/lib/api-client";
+import { cn } from "@/lib/cn";
+import { formatShortDate } from "@/lib/format";
+import { queryKeys } from "@/lib/query-keys";
+import type { ReceiptSummary } from "@/lib/types";
 
 function moneyToCents(value: string): number | undefined {
   const trimmed = value.trim();
   if (!trimmed) return undefined;
-  const parsed = Number.parseFloat(trimmed.replace(',', '.'));
+  const parsed = Number.parseFloat(trimmed.replace(",", "."));
   return Number.isNaN(parsed) ? undefined : Math.round(parsed * 100);
 }
 
@@ -37,7 +37,10 @@ export default function ReceiptsPage() {
   const queryClient = useQueryClient();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<ReceiptDraft | null>(null);
-  const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const [notice, setNotice] = useState<{
+    tone: "ok" | "error";
+    text: string;
+  } | null>(null);
   const [linkingId, setLinkingId] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
@@ -51,12 +54,12 @@ export default function ReceiptsPage() {
   // Open the first receipt that still needs attention.
   useEffect(() => {
     if (selectedId || receipts.length === 0) return;
-    const pending = receipts.find((item) => item.status !== 'confirmed');
+    const pending = receipts.find((item) => item.status !== "confirmed");
     setSelectedId((pending ?? receipts[0]).id);
   }, [receipts, selectedId]);
 
   const detailQuery = useQuery({
-    queryKey: selectedId ? queryKeys.receipt(selectedId) : ['receipt', 'none'],
+    queryKey: selectedId ? queryKeys.receipt(selectedId) : ["receipt", "none"],
     queryFn: () => api.receipt(selectedId!),
     enabled: selectedId !== null,
   });
@@ -66,9 +69,11 @@ export default function ReceiptsPage() {
   }, [detailQuery.data]);
 
   const candidatesQuery = useQuery({
-    queryKey: selectedId ? queryKeys.matchCandidates(selectedId) : ['match', 'none'],
+    queryKey: selectedId
+      ? queryKeys.matchCandidates(selectedId)
+      : ["match", "none"],
     queryFn: () => api.matchCandidates(selectedId!),
-    enabled: selectedId !== null && detailQuery.data?.status !== 'confirmed',
+    enabled: selectedId !== null && detailQuery.data?.status !== "confirmed",
   });
 
   const save = useMutation({
@@ -85,41 +90,62 @@ export default function ReceiptsPage() {
       });
     },
     onSuccess: () => {
-      setNotice({ tone: 'ok', text: 'Corrections saved.' });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.receipt(selectedId!) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.matchCandidates(selectedId!) });
+      setNotice({ tone: "ok", text: "Corrections saved." });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.receipt(selectedId!),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.matchCandidates(selectedId!),
+      });
     },
     onError: (error) =>
-      setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Save failed.' }),
+      setNotice({
+        tone: "error",
+        text: error instanceof Error ? error.message : "Save failed.",
+      }),
   });
 
   const confirm = useMutation({
-    mutationFn: async (input: { mode: 'create' | 'link'; transactionId?: string }) => {
-      if (!selectedId || !draft) throw new Error('No receipt selected');
-      if (input.mode === 'create') {
+    mutationFn: async (input: {
+      mode: "create" | "link";
+      transactionId?: string;
+    }) => {
+      if (!selectedId || !draft) throw new Error("No receipt selected");
+      if (input.mode === "create") {
         // Persist the user's edits before turning them into a transaction.
         await save.mutateAsync();
       }
       return api.confirmReceipt(selectedId, {
         mode: input.mode,
-        account_id: input.mode === 'create' && draft.accountId ? draft.accountId : undefined,
-        category_id: input.mode === 'create' && draft.categoryId ? draft.categoryId : undefined,
+        account_id:
+          input.mode === "create" && draft.accountId
+            ? draft.accountId
+            : undefined,
+        category_id:
+          input.mode === "create" && draft.categoryId
+            ? draft.categoryId
+            : undefined,
         transaction_id: input.transactionId,
       });
     },
     onSuccess: (result) => {
-      setNotice({ tone: 'ok', text: result.message });
+      setNotice({ tone: "ok", text: result.message });
       setLinkingId(null);
       void queryClient.invalidateQueries({ queryKey: queryKeys.receiptsAll });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.transactionsAll });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.transactionsAll,
+      });
       void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
       void queryClient.invalidateQueries({ queryKey: queryKeys.facets });
     },
     onError: (error) => {
       setLinkingId(null);
       setNotice({
-        tone: 'error',
-        text: error instanceof Error ? error.message : 'Could not confirm this receipt.',
+        tone: "error",
+        text:
+          error instanceof Error
+            ? error.message
+            : "Could not confirm this receipt.",
       });
     },
   });
@@ -127,7 +153,7 @@ export default function ReceiptsPage() {
   const removeReceipt = useMutation({
     mutationFn: (id: string) => api.deleteReceipt(id),
     onSuccess: (result) => {
-      setNotice({ tone: 'ok', text: result.message });
+      setNotice({ tone: "ok", text: result.message });
       setSelectedId(null);
       setDraft(null);
       void queryClient.invalidateQueries({ queryKey: queryKeys.receiptsAll });
@@ -135,19 +161,27 @@ export default function ReceiptsPage() {
     },
     onError: (error) =>
       setNotice({
-        tone: 'error',
-        text: error instanceof Error ? error.message : 'Could not delete this receipt.',
+        tone: "error",
+        text:
+          error instanceof Error
+            ? error.message
+            : "Could not delete this receipt.",
       }),
   });
 
   const reject = useMutation({
-    mutationFn: (transactionId: string) => api.rejectCandidate(selectedId!, transactionId),
+    mutationFn: (transactionId: string) =>
+      api.rejectCandidate(selectedId!, transactionId),
     onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: queryKeys.matchCandidates(selectedId!) }),
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.matchCandidates(selectedId!),
+      }),
   });
 
   const receipt = detailQuery.data;
-  const pendingCount = receipts.filter((item) => item.status !== 'confirmed').length;
+  const pendingCount = receipts.filter(
+    (item) => item.status !== "confirmed",
+  ).length;
 
   return (
     <div className="space-y-6">
@@ -155,8 +189,8 @@ export default function ReceiptsPage() {
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Receipts</h1>
           <p className="mt-1 text-sm text-ink-muted">
-            Check what was read from each receipt, then create a transaction or link it to one
-            you already imported.
+            Check what was read from each receipt, then create a transaction or
+            link it to one you already imported.
           </p>
         </div>
         <Link href="/upload" className="btn-secondary">
@@ -168,10 +202,13 @@ export default function ReceiptsPage() {
         <p
           role="status"
           className={cn(
-            'rounded-lg border px-3 py-2 text-sm',
-            notice.tone === 'error'
-              ? 'border-negative/30 bg-negative/5 text-negative'
-              : 'border-line bg-surface-sunken text-ink-muted',
+            // Sticky, because the buttons that set it sit at the bottom of a
+            // long form: a confirmation printed at the top of the page was
+            // off-screen, and clicking "Create transaction" looked like nothing.
+            "sticky top-16 z-20 rounded-lg border px-3 py-2 text-sm shadow-sm",
+            notice.tone === "error"
+              ? "border-negative/30 bg-negative/5 text-negative"
+              : "border-positive/30 bg-surface text-ink",
           )}
         >
           {notice.text}
@@ -210,31 +247,34 @@ export default function ReceiptsPage() {
                         setNotice(null);
                         setConfirmingDelete(false);
                       }}
-                      aria-current={item.id === selectedId ? 'true' : undefined}
+                      aria-current={item.id === selectedId ? "true" : undefined}
                       className={cn(
-                        'w-full px-4 py-3 text-left transition-colors hover:bg-surface-sunken',
-                        item.id === selectedId && 'bg-brand-soft/40',
+                        "w-full px-4 py-3 text-left transition-colors hover:bg-surface-sunken",
+                        item.id === selectedId && "bg-brand-soft/40",
                       )}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="truncate text-sm font-medium text-ink">
                           {item.merchant ?? item.original_filename}
                         </span>
-                        {item.status === 'confirmed' ? (
+                        {item.status === "confirmed" ? (
                           <Badge tone="positive">done</Badge>
-                        ) : item.status === 'needs_review' ? (
+                        ) : item.status === "needs_review" ? (
                           <Badge tone="caution">review</Badge>
-                        ) : item.status === 'failed' ? (
+                        ) : item.status === "failed" ? (
                           <Badge tone="negative">failed</Badge>
                         ) : (
                           <Badge tone="brand">ready</Badge>
                         )}
                       </div>
                       <p className="mt-0.5 truncate text-xs text-ink-muted">
-                        {item.posted_date ? formatShortDate(item.posted_date) : 'no date'} ·{' '}
+                        {item.posted_date
+                          ? formatShortDate(item.posted_date)
+                          : "no date"}{" "}
+                        ·{" "}
                         {item.total !== null
                           ? `${item.total.toFixed(2)} ${item.currency}`
-                          : 'no total'}
+                          : "no total"}
                       </p>
                     </button>
                   </li>
@@ -269,14 +309,14 @@ export default function ReceiptsPage() {
                   </div>
                 ) : null}
 
-                {receipt.status === 'confirmed' ? (
+                {receipt.status === "confirmed" ? (
                   <div className="rounded-lg border border-line bg-surface-sunken px-4 py-3">
                     <Badge tone="positive">Confirmed</Badge>
                     <p className="mt-2 text-sm text-ink">
-                      This receipt was{' '}
-                      {receipt.link_mode === 'linked'
-                        ? 'linked to an existing transaction'
-                        : 'turned into a new transaction'}
+                      This receipt was{" "}
+                      {receipt.link_mode === "linked"
+                        ? "linked to an existing transaction"
+                        : "turned into a new transaction"}
                       .
                     </p>
                     <Link
@@ -290,36 +330,48 @@ export default function ReceiptsPage() {
 
                 <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                   <Card className="p-4">
-                    <h2 className="mb-3 text-sm font-semibold text-ink">Original receipt</h2>
+                    <h2 className="mb-3 text-sm font-semibold text-ink">
+                      Original receipt
+                    </h2>
                     <ReceiptImage
                       receiptId={receipt.id}
                       pageCount={receipt.page_count}
-                      isPdf={receipt.content_type === 'application/pdf'}
+                      isPdf={receipt.content_type === "application/pdf"}
                     />
                   </Card>
 
                   <Card className="p-4">
-                    <h2 className="mb-3 text-sm font-semibold text-ink">Extracted fields</h2>
+                    <h2 className="mb-3 text-sm font-semibold text-ink">
+                      Extracted fields
+                    </h2>
                     <ReceiptFieldEditor
                       receipt={receipt}
                       draft={draft}
                       onChange={(patch) =>
-                        setDraft((current) => (current ? { ...current, ...patch } : current))
+                        setDraft((current) =>
+                          current ? { ...current, ...patch } : current,
+                        )
                       }
                       accounts={receipt.accounts}
                       categories={receipt.categories}
                     />
 
                     <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4">
-                      {receipt.status !== 'confirmed' ? (
+                      {receipt.status !== "confirmed" ? (
                         <>
                           <button
                             type="button"
-                            onClick={() => confirm.mutate({ mode: 'create' })}
-                            disabled={confirm.isPending || !draft.total || !draft.merchant}
+                            onClick={() => confirm.mutate({ mode: "create" })}
+                            disabled={
+                              confirm.isPending ||
+                              !draft.total ||
+                              !draft.merchant
+                            }
                             className="btn-primary"
                           >
-                            {confirm.isPending && linkingId === null ? <Spinner /> : null}
+                            {confirm.isPending && linkingId === null ? (
+                              <Spinner />
+                            ) : null}
                             Create transaction
                           </button>
                           <button
@@ -353,8 +405,8 @@ export default function ReceiptsPage() {
                         </p>
                         <p className="mt-1 text-xs leading-relaxed text-ink-muted">
                           {receipt.transaction_id
-                            ? 'The transaction it is linked to is kept — deleting a receipt does not change what you spent.'
-                            : 'No transaction was created from this receipt, so nothing else changes.'}
+                            ? "The transaction it is linked to is kept — deleting a receipt does not change what you spent."
+                            : "No transaction was created from this receipt, so nothing else changes."}
                         </p>
                         <div className="mt-3 flex gap-2">
                           <button
@@ -381,15 +433,15 @@ export default function ReceiptsPage() {
                   </Card>
                 </div>
 
-                {receipt.status !== 'confirmed' ? (
+                {receipt.status !== "confirmed" ? (
                   <MatchCandidates
                     candidates={candidatesQuery.data?.candidates ?? []}
                     isLoading={candidatesQuery.isLoading}
-                    note={candidatesQuery.data?.note ?? ''}
+                    note={candidatesQuery.data?.note ?? ""}
                     linkingId={linkingId}
                     onLink={(transactionId) => {
                       setLinkingId(transactionId);
-                      confirm.mutate({ mode: 'link', transactionId });
+                      confirm.mutate({ mode: "link", transactionId });
                     }}
                     onReject={(transactionId) => reject.mutate(transactionId)}
                   />

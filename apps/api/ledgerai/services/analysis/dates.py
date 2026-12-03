@@ -167,11 +167,21 @@ def resolve_date_phrase(question: str, today: date) -> DateRange:  # noqa: PLR09
     return DateRange(start=start, end=today, label="the last 30 days (no period specified)")
 
 
+# "Am I spending more on coffee than before?" puts words between "more" and
+# "than", so the adjacent-phrase check alone answered it with a bare total.
+_MORE_THAN_BEFORE = re.compile(
+    r"\b(more|less|higher|lower|fewer)\b.{0,40}?\bthan\s+"
+    r"(before|usual|normal|last|previous|earlier|the\s+month\s+before)\b"
+)
+
+
 def mentions_comparison(question: str) -> bool:
+    text = question.lower()
     return bool(
         re.search(
-            r"\b(compared?\s+(?:to|with)|versus|vs\.?|than\s+last|change|difference|"
-            r"more\s+than|less\s+than|up\s+or\s+down)\b",
-            question.lower(),
+            r"\b(compared?\s+(?:to|with)|versus|vs\.?|than\s+last|than\s+before|"
+            r"than\s+usual|change|difference|more\s+than|less\s+than|up\s+or\s+down)\b",
+            text,
         )
+        or _MORE_THAN_BEFORE.search(text)
     )

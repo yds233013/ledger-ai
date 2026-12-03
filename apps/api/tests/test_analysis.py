@@ -453,3 +453,27 @@ def test_a_finished_last_month_is_ranked_normally() -> None:
     narration = build_narration(plan, _trend_result(), {})
     assert "the lowest was 2026-09" in narration
     assert "in progress" not in narration
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "am i spending more on coffee than before?",
+        "did I spend less on groceries than usual?",
+        "is my dining higher this month than last month?",
+    ],
+)
+def test_everyday_comparison_wording_gets_a_comparison(
+    question: str, vocab: UserVocabulary
+) -> None:
+    plan, _ = RulePlanner().plan(question, vocab, TODAY)
+    assert plan.intent == Intent.COMPARISON
+    assert plan.compare_to is not None
+
+
+def test_more_than_an_amount_is_not_a_period_comparison(vocab: UserVocabulary) -> None:
+    """"more than $50" is a filter on size, already handled elsewhere; it must
+    not be read as "compared with before"."""
+    from ledgerai.services.analysis.dates import _MORE_THAN_BEFORE
+
+    assert not _MORE_THAN_BEFORE.search("show charges of more than $50 at amazon")

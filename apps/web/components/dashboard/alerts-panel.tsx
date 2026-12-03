@@ -6,7 +6,7 @@ import { useState } from 'react';
 
 import { Badge, Card, CardHeader, EmptyState, Spinner } from '@/components/ui/primitives';
 import { api } from '@/lib/api-client';
-import { formatShortDate, formatSpend } from '@/lib/format';
+import { formatCents, formatShortDate, formatSpend } from '@/lib/format';
 import { queryKeys } from '@/lib/query-keys';
 import type { Alert, AlertSeverity } from '@/lib/types';
 
@@ -51,19 +51,64 @@ const PRIORITY: Record<
 
 const ORDER: AlertSeverity[] = ['high', 'medium', 'low'];
 
+const money = (value: unknown) => formatCents(Math.abs(Number(value)));
+
+/**
+ * Plain-English labels for the evidence each detector records. Internal ids
+ * are left out: a raw "amount cents -8999" or a transaction UUID told a reader
+ * nothing, so every figure is shown the way the rest of the app shows money.
+ */
+const EVIDENCE_FIELDS: Record<string, { label: string; format?: (value: unknown) => string }> = {
+  rule: { label: 'Rule' },
+  merchant: { label: 'Merchant' },
+  posted_date: { label: 'Date', format: (v) => formatShortDate(String(v)) },
+  amount_cents: { label: 'Amount', format: money },
+  days_apart: { label: 'Days apart' },
+  match_count: { label: 'Matching charges' },
+  sample_size: { label: 'Charges compared' },
+  median_cents: { label: 'Typical charge', format: money },
+  mad_cents: { label: 'Typical variation', format: money },
+  previous_max_cents: { label: 'Previous largest', format: money },
+  floor_cents: { label: 'Smallest flagged', format: money },
+  z_score: { label: 'Unusualness score' },
+  multiple: { label: 'Times the typical charge', format: (v) => `${v}×` },
+  multiple_threshold: { label: 'Flagged from', format: (v) => `${v}× typical` },
+  method: {
+    label: 'Method',
+    format: (v) =>
+      v === 'median_absolute_deviation'
+        ? 'median absolute deviation'
+        : v === 'median_multiple'
+          ? 'multiple of the median'
+          : String(v),
+  },
+};
+
+const HIDDEN_EVIDENCE = new Set([
+  'disclaimer',
+  'matched_transaction_ids',
+  'nearest_transaction_id',
+  'reason',
+]);
+
 /** Render the evidence dict so an alert can be audited, not just believed. */
 function Evidence({ evidence }: { evidence: Record<string, unknown> }) {
   const shown = Object.entries(evidence).filter(
-    ([key]) => key !== 'disclaimer' && key !== 'matched_transaction_ids',
+    ([key, value]) => !HIDDEN_EVIDENCE.has(key) && value !== null && typeof value !== 'object',
   );
   return (
     <dl className="mt-2 space-y-1">
-      {shown.map(([key, value]) => (
-        <div key={key} className="grid grid-cols-[132px_1fr] gap-2">
-          <dt className="text-xs text-ink-faint">{key.replace(/_/g, ' ')}</dt>
-          <dd className="text-xs leading-relaxed text-ink-muted">{String(value)}</dd>
-        </div>
-      ))}
+      {shown.map(([key, value]) => {
+        const field = EVIDENCE_FIELDS[key];
+        const label = field?.label ?? key.replace(/_/g, ' ');
+        const text = field?.format ? field.format(value) : String(value);
+        return (
+          <div key={key} className="grid grid-cols-[132px_1fr] gap-2">
+            <dt className="text-xs text-ink-faint">{label}</dt>
+            <dd className="text-xs leading-relaxed text-ink-muted">{text}</dd>
+          </div>
+        );
+      })}
     </dl>
   );
 }

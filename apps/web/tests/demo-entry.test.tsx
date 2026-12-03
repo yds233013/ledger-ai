@@ -146,6 +146,18 @@ describe('optional GitHub sign-in', () => {
 });
 
 describe('credentials sign-in', () => {
+  it('is hidden when the deployment turns it off', () => {
+    render(<SignInForm githubEnabled={false} passwordEnabled={false} />);
+    expect(screen.queryByLabelText('Email')).not.toBeInTheDocument();
+    expect(screen.queryByText('or sign in')).not.toBeInTheDocument();
+    expect(screen.getByTestId('try-demo')).toBeInTheDocument();
+  });
+
+  it('does not prefill a development email address', () => {
+    render(<SignInForm githubEnabled={false} />);
+    expect(screen.getByLabelText('Email')).toHaveValue('');
+  });
+
   it('remains available for local development', () => {
     render(<SignInForm githubEnabled={false} />);
     expect(screen.getByLabelText('Email')).toBeInTheDocument();
@@ -161,6 +173,7 @@ describe('credentials sign-in', () => {
     mockSignIn.mockResolvedValue({ error: 'CredentialsSignin' });
 
     render(<SignInForm githubEnabled={false} />);
+    await userEvent.type(screen.getByLabelText('Email'), 'someone@example.com');
     await userEvent.type(screen.getByLabelText('Password'), 'wrong-password');
     await userEvent.click(screen.getByRole('button', { name: /^Sign in$/i }));
 

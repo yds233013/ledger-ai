@@ -73,6 +73,31 @@ describe('AlertsPanel', () => {
     expect(screen.getByText('19.85')).toBeInTheDocument();
   });
 
+  it('shows evidence in plain words, without internal ids or raw cents', async () => {
+    const user = userEvent.setup();
+    renderPanel([
+      makeAlert({
+        alert_type: 'near_duplicate',
+        severity: 'high',
+        evidence: {
+          rule: 'same amount and merchant within 3 days',
+          days_apart: 2,
+          match_count: 1,
+          amount_cents: -8999,
+          nearest_transaction_id: '189994bb-b122-47a9-bbd0-7c3f0976108c',
+          disclaimer: DISCLAIMER,
+        },
+      }),
+    ]);
+
+    await user.click(screen.getByText('Why this was flagged'));
+
+    expect(screen.getByText('Amount')).toBeInTheDocument();
+    expect(screen.getByText('$89.99')).toBeInTheDocument();
+    expect(screen.queryByText(/amount cents/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/189994bb/)).not.toBeInTheDocument();
+  });
+
   it('never presents an anomaly as confirmed fraud', () => {
     const alert = makeAlert();
     renderPanel([alert]);

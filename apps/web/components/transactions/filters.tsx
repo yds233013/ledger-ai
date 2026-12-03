@@ -5,6 +5,24 @@ import type { TransactionQuery } from '@/lib/api-client';
 import { activeFilterCount } from '@/lib/transaction-query';
 import type { Facets } from '@/lib/types';
 
+/**
+ * The badge counts are for all transactions, so a badge must show all of
+ * them. Keeping an earlier search applied turned "3 need review" into an
+ * empty "0 of 225" list, which reads as broken.
+ */
+const SHORTCUT_RESET: Partial<TransactionQuery> = {
+  search: undefined,
+  start_date: undefined,
+  end_date: undefined,
+  account_id: undefined,
+  category_slug: undefined,
+  merchant: undefined,
+  review: undefined,
+  flagged: undefined,
+  min_amount: undefined,
+  max_amount: undefined,
+};
+
 export function TransactionFilters({
   facets,
   query,
@@ -151,7 +169,9 @@ export function TransactionFilters({
             <button
               type="button"
               aria-pressed={query.flagged === true}
-              onClick={() => onChange({ flagged: query.flagged ? undefined : true })}
+              onClick={() =>
+                onChange(query.flagged ? { flagged: undefined } : { ...SHORTCUT_RESET, flagged: true })
+              }
               className="text-xs font-medium hover:underline"
             >
               <Badge tone={query.flagged ? 'negative' : 'caution'}>
@@ -164,7 +184,11 @@ export function TransactionFilters({
               type="button"
               aria-pressed={query.review === 'needs_review'}
               onClick={() =>
-                onChange({ review: query.review === 'needs_review' ? undefined : 'needs_review' })
+                onChange(
+                  query.review === 'needs_review'
+                    ? { review: undefined }
+                    : { ...SHORTCUT_RESET, review: 'needs_review' },
+                )
               }
               className="text-xs font-medium text-caution hover:underline"
             >

@@ -1,9 +1,14 @@
-'use client';
+"use client";
 
-import { AnalysisChart } from '@/components/charts/spend-charts';
-import { AiBadge, Badge, Card } from '@/components/ui/primitives';
-import { formatDuration, formatMoney, formatShortDate, formatSpend } from '@/lib/format';
-import type { AnalysisResult } from '@/lib/types';
+import { AnalysisChart } from "@/components/charts/spend-charts";
+import { AiBadge, Badge, Card } from "@/components/ui/primitives";
+import {
+  formatDuration,
+  formatMoney,
+  formatShortDate,
+  formatSpend,
+} from "@/lib/format";
+import type { AnalysisResult } from "@/lib/types";
 
 export function Answer({
   result,
@@ -16,7 +21,9 @@ export function Answer({
     return (
       <Card className="p-5">
         <Badge tone="caution">Out of scope</Badge>
-        <p className="mt-3 text-sm leading-relaxed text-ink">{result.narration}</p>
+        <p className="mt-3 text-sm leading-relaxed text-ink">
+          {result.narration}
+        </p>
       </Card>
     );
   }
@@ -29,14 +36,15 @@ export function Answer({
       <Card className="p-5">
         {result.refined_from ? (
           <p className="mb-3 rounded-lg border border-line bg-surface-sunken px-3 py-2 text-xs text-ink-muted">
-            Refined from: <span className="text-ink">“{result.refined_from}”</span>
+            Refined from:{" "}
+            <span className="text-ink">“{result.refined_from}”</span>
           </p>
         ) : null}
 
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <AiBadge aiEnabled={aiEnabled} />
           {result.cached ? <Badge tone="neutral">Cached result</Badge> : null}
-          {typeof result.duration_ms === 'number' ? (
+          {typeof result.duration_ms === "number" ? (
             <Badge tone="neutral">{formatDuration(result.duration_ms)}</Badge>
           ) : null}
         </div>
@@ -45,23 +53,29 @@ export function Answer({
         {data ? (
           <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
             <p className="text-3xl font-semibold tabular-nums tracking-tight text-ink">
-              {data.metric_label === 'Count'
+              {data.metric_label === "Count"
                 ? data.total_cents.toLocaleString()
                 : formatMoney(data.total)}
             </p>
             {comparison ? (
               <p
                 className={`text-sm font-medium ${
-                  comparison.direction === 'up' ? 'text-negative' : 'text-positive'
+                  comparison.direction === "up"
+                    ? "text-negative"
+                    : "text-positive"
                 }`}
               >
                 <span aria-hidden="true">
-                  {comparison.direction === 'up' ? '▲' : comparison.direction === 'down' ? '▼' : '■'}
-                </span>{' '}
+                  {comparison.direction === "up"
+                    ? "▲"
+                    : comparison.direction === "down"
+                      ? "▼"
+                      : "■"}
+                </span>{" "}
                 {formatMoney(Math.abs(comparison.delta))}
                 {comparison.delta_pct !== null
                   ? ` (${Math.abs(comparison.delta_pct).toFixed(1)}%)`
-                  : ''}{' '}
+                  : ""}{" "}
                 <span className="font-normal text-ink-muted">
                   vs {comparison.previous_label}
                 </span>
@@ -70,12 +84,17 @@ export function Answer({
           </div>
         ) : null}
 
-        <p className="mt-3 text-sm leading-relaxed text-ink">{result.narration}</p>
+        <p className="mt-3 text-sm leading-relaxed text-ink">
+          {result.narration}
+        </p>
 
         {result.caveats?.length ? (
           <ul className="mt-3 space-y-1 border-t border-line pt-3">
             {result.caveats.map((caveat) => (
-              <li key={caveat} className="text-xs leading-relaxed text-ink-muted">
+              <li
+                key={caveat}
+                className="text-xs leading-relaxed text-ink-muted"
+              >
                 · {caveat}
               </li>
             ))}
@@ -83,7 +102,7 @@ export function Answer({
         ) : null}
       </Card>
 
-      {result.chart && result.chart.kind !== 'none' ? (
+      {result.chart && result.chart.kind !== "none" ? (
         <Card className="p-5">
           <AnalysisChart spec={result.chart} />
         </Card>
@@ -93,7 +112,10 @@ export function Answer({
         <Card>
           <details open>
             <summary className="cursor-pointer border-b border-line px-5 py-3 text-sm font-medium text-ink">
-              Supporting transactions ({result.supporting_transactions.length})
+              {data &&
+              data.transaction_count > result.supporting_transactions.length
+                ? `Largest ${result.supporting_transactions.length} of ${data.transaction_count} supporting transactions`
+                : `Supporting transactions (${result.supporting_transactions.length})`}
             </summary>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[560px] text-sm">
@@ -102,27 +124,44 @@ export function Answer({
                 </caption>
                 <thead>
                   <tr className="border-b border-line bg-surface-sunken/60 text-left">
-                    <th scope="col" className="px-4 py-2 text-xs font-medium text-ink-muted">
+                    <th
+                      scope="col"
+                      className="px-4 py-2 text-xs font-medium text-ink-muted"
+                    >
                       Date
                     </th>
-                    <th scope="col" className="px-4 py-2 text-xs font-medium text-ink-muted">
+                    <th
+                      scope="col"
+                      className="px-4 py-2 text-xs font-medium text-ink-muted"
+                    >
                       Merchant
                     </th>
-                    <th scope="col" className="px-4 py-2 text-xs font-medium text-ink-muted">
+                    <th
+                      scope="col"
+                      className="px-4 py-2 text-xs font-medium text-ink-muted"
+                    >
                       Category
                     </th>
-                    <th scope="col" className="px-4 py-2 text-right text-xs font-medium text-ink-muted">
+                    <th
+                      scope="col"
+                      className="px-4 py-2 text-right text-xs font-medium text-ink-muted"
+                    >
                       Amount
                     </th>
                   </tr>
                 </thead>
                 <tbody>
                   {result.supporting_transactions.map((transaction) => (
-                    <tr key={transaction.id} className="border-b border-line last:border-0">
+                    <tr
+                      key={transaction.id}
+                      className="border-b border-line last:border-0"
+                    >
                       <td className="whitespace-nowrap px-4 py-2 text-xs text-ink-muted tabular-nums">
                         {formatShortDate(transaction.posted_date)}
                       </td>
-                      <td className="px-4 py-2 text-xs text-ink">{transaction.merchant}</td>
+                      <td className="px-4 py-2 text-xs text-ink">
+                        {transaction.merchant}
+                      </td>
                       <td className="px-4 py-2">
                         <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted">
                           <span
