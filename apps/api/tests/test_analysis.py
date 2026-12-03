@@ -543,3 +543,15 @@ def test_an_account_answer_says_which_account() -> None:
     result = ExecutionResult(total_cents=22265, transaction_count=6, metric_label="Total")
     narration = build_narration(plan, result, {}, {"amex": "Amex Gold"})
     assert narration.startswith("Your spending from Amex Gold during November 2026 was $222.65")
+
+
+def test_the_cache_key_changes_with_the_answer_format(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A deploy that rewords answers must not keep serving the old wording."""
+    import uuid as _uuid
+
+    from ledgerai.services.analysis import cache
+
+    user = _uuid.uuid4()
+    before = cache.build_cache_key(user, "how much on my amex", "w1")
+    monkeypatch.setattr(cache, "ANSWER_FORMAT_VERSION", "next")
+    assert cache.build_cache_key(user, "how much on my amex", "w1") != before

@@ -35,9 +35,14 @@ def normalize_question(question: str) -> str:
     return _WHITESPACE.sub(" ", text).strip()
 
 
+# Bump when how questions are read or answers are worded changes. The data
+# watermark alone kept serving yesterday's wording after a deploy that fixed it.
+ANSWER_FORMAT_VERSION = "2026-12-03"
+
+
 def build_cache_key(user_id: uuid.UUID, normalized_question: str, watermark: str) -> str:
     digest = hashlib.sha256(
-        f"{user_id}|{normalized_question}|{watermark}".encode()
+        f"{ANSWER_FORMAT_VERSION}|{user_id}|{normalized_question}|{watermark}".encode()
     ).hexdigest()
     return digest[:64]
 
