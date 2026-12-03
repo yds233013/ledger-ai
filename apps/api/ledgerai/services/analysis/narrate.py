@@ -155,16 +155,25 @@ def _direction_noun(plan: AnalysisPlan) -> str:
     }[plan.direction]
 
 
-def _scope_phrase(plan: AnalysisPlan, category_names: dict[str, str]) -> str:
+def _scope_phrase(
+    plan: AnalysisPlan,
+    category_names: dict[str, str],
+    account_names: dict[str, str] | None = None,
+) -> str:
     filters = plan.filters
+    phrase = ""
     if filters.merchants:
-        return " at " + _join(filters.merchants)
-    if filters.category_slugs:
+        phrase = " at " + _join(filters.merchants)
+    elif filters.category_slugs:
         names = [category_names.get(slug, slug.title()) for slug in filters.category_slugs]
-        return " on " + _join(names)
-    if filters.text_query:
-        return f" matching “{filters.text_query}”"
-    return ""
+        phrase = " on " + _join(names)
+    elif filters.text_query:
+        phrase = f" matching “{filters.text_query}”"
+    # Without this, "$222.65 on my Amex" read as all spending for the month.
+    if filters.account_ids:
+        names = [(account_names or {}).get(a, "the chosen account") for a in filters.account_ids]
+        phrase += " from " + _join(sorted(set(names)))
+    return phrase
 
 
 def _join(items: list[str]) -> str:
@@ -179,16 +188,18 @@ def build_narration(
     plan: AnalysisPlan,
     result: ExecutionResult,
     category_names: dict[str, str],
+    account_names: dict[str, str] | None = None,
 ) -> str:
     """Deterministic explanation. Always available, no API key required."""
     if result.is_empty:
+        scope = _scope_phrase(plan, category_names, account_names)
         return (
-            f"No {_direction_noun(plan)}{_scope_phrase(plan, category_names)} was found for "
+            f"No {_direction_noun(plan)}{scope} was found for "
             f"{plan.date_range.label}. Either there are no matching transactions in that "
             "period, or they were filtered out by the criteria shown above."
         )
 
-    scope = _scope_phrase(plan, category_names)
+    scope = _scope_phrase(plan, category_names, account_names)
     period = plan.date_range.label
     noun = _direction_noun(plan)
     sentences: list[str] = []

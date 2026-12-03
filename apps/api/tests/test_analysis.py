@@ -530,3 +530,16 @@ def test_an_account_type_without_a_phrase_never_breaks_a_question() -> None:
     assert plan.filters.account_ids == []
     plan, _ = RulePlanner().plan("how much did I spend on my amex in november", vocab, TODAY)
     assert plan.filters.account_ids == ["amex"]
+
+
+def test_an_account_answer_says_which_account() -> None:
+    plan = AnalysisPlan(
+        intent=Intent.TOTAL,
+        date_range=DateRange(
+            start=date(2026, 11, 1), end=date(2026, 11, 30), label="November 2026"
+        ),
+        filters=Filters(account_ids=["amex"]),
+    )
+    result = ExecutionResult(total_cents=22265, transaction_count=6, metric_label="Total")
+    narration = build_narration(plan, result, {}, {"amex": "Amex Gold"})
+    assert narration.startswith("Your spending from Amex Gold during November 2026 was $222.65")

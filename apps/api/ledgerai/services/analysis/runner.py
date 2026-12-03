@@ -352,7 +352,7 @@ class AnalysisRunner:
                 run, AnalysisStepName.EXPLAIN, StepStatus.STARTED,
                 STEP_TITLES[AnalysisStepName.EXPLAIN], {},
             )
-            narration, narrator, verification = self._narrate(plan, result, slugs)
+            narration, narrator, verification = self._narrate(plan, result, slugs, accounts)
             run.narration = narration
             run.narrator = narrator
             yield await self._emit(
@@ -426,16 +426,20 @@ class AnalysisRunner:
         return plan, explanation, PlannerKind.RULES, None
 
     def _narrate(
-        self, plan: AnalysisPlan, result: ExecutionResult, category_names: dict[str, str]
+        self,
+        plan: AnalysisPlan,
+        result: ExecutionResult,
+        category_names: dict[str, str],
+        account_names: dict[str, str] | None = None,
     ) -> tuple[str, NarratorKind, dict[str, Any]]:
         """Template narration by default; model wording only when it verifies."""
         client = get_ai_client()
         if client is not None:
             from ..ai.narrator_llm import narrate_with_model
 
-            return narrate_with_model(client, plan, result, category_names)
+            return narrate_with_model(client, plan, result, category_names, account_names)
 
-        narration = build_narration(plan, result, category_names)
+        narration = build_narration(plan, result, category_names, account_names)
         verified, unverified = verify_numeric_claims(narration, result)
         return (
             narration,

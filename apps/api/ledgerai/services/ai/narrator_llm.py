@@ -43,13 +43,14 @@ def narrate_with_model(
     plan: AnalysisPlan,
     result: ExecutionResult,
     category_names: dict[str, str],
+    account_names: dict[str, str] | None = None,
 ) -> tuple[str, NarratorKind, dict]:
     """Return (narration, which narrator produced it, verification payload).
 
     Falls back to the deterministic template on any failure *or* on any
     unverifiable number.
     """
-    template = build_narration(plan, result, category_names)
+    template = build_narration(plan, result, category_names, account_names)
 
     def deterministic(reason: str) -> tuple[str, NarratorKind, dict]:
         verified, unverified = verify_numeric_claims(template, result)
