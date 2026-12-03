@@ -36,7 +36,7 @@ export function Answer({
       <Card className="p-5">
         {result.refined_from ? (
           <p className="mb-3 rounded-lg border border-line bg-surface-sunken px-3 py-2 text-xs text-ink-muted">
-            Refined from:{" "}
+            {result.follow_up ? "Follow-up to:" : "Refined from:"}{" "}
             <span className="text-ink">“{result.refined_from}”</span>
           </p>
         ) : null}

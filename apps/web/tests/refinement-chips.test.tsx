@@ -41,11 +41,9 @@ describe('RefinementChips', () => {
     expect(onRefine).toHaveBeenCalledWith(chips[0]);
   });
 
-  it('states that nothing is inferred from conversation history', () => {
+  it('says a typed follow-up changes only what it names', () => {
     render(<RefinementChips chips={chips} onRefine={vi.fn()} />);
-    expect(
-      screen.getByText(/nothing is inferred from conversation history/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/only what you name changes/i)).toBeInTheDocument();
   });
 
   it('describes what each refinement will do', () => {

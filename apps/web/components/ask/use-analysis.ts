@@ -6,6 +6,16 @@ import { API_URL, getAccessToken } from '@/lib/api-client';
 import { streamSse } from '@/lib/sse';
 import type { AnalysisResult, AnalysisStepEvent } from '@/lib/types';
 
+import { nextThread, type ThreadTurn } from './thread';
+
+export interface AskOptions {
+  useCache?: boolean;
+  refineFromRunId?: string;
+  refinement?: string;
+  /** Read this question against an earlier answer ("what about November?"). */
+  followUpOfRunId?: string;
+}
+
 export type AnalysisPhase = 'idle' | 'streaming' | 'complete' | 'error' | 'cancelled';
 
 export interface AnalysisState {
@@ -16,6 +26,8 @@ export interface AnalysisState {
   result: AnalysisResult | null;
   error: string | null;
   cached: boolean;
+  /** Earlier questions in this conversation, oldest first. */
+  thread: ThreadTurn[];
 }
 
 const INITIAL: AnalysisState = {
@@ -26,6 +38,7 @@ const INITIAL: AnalysisState = {
   result: null,
   error: null,
   cached: false,
+  thread: [],
 };
 
 /**
@@ -38,6 +51,7 @@ const INITIAL: AnalysisState = {
 export function useAnalysis() {
   const [state, setState] = useState<AnalysisState>(INITIAL);
   const abortRef = useRef<AbortController | null>(null);
+  const lastAskRef = useRef<{ question: string; options: AskOptions } | null>(null);
 
   const cancel = useCallback(() => {
     abortRef.current?.abort();
@@ -54,19 +68,19 @@ export function useAnalysis() {
   }, []);
 
   const ask = useCallback(
-    async (
-      question: string,
-      options: {
-        useCache?: boolean;
-        refineFromRunId?: string;
-        refinement?: string;
-      } = {},
-    ) => {
+    async (question: string, options: AskOptions = {}) => {
+    lastAskRef.current = { question, options };
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
 
-    setState({ ...INITIAL, phase: 'streaming', question });
+    const continues = Boolean(options.followUpOfRunId || options.refineFromRunId);
+    setState((current) => ({
+      ...INITIAL,
+      phase: 'streaming',
+      question,
+      thread: nextThread(current.thread, current.result, current.question, continues),
+    }));
 
     try {
       const token = await getAccessToken();
@@ -78,6 +92,7 @@ export function useAnalysis() {
           use_cache: options.useCache ?? true,
           refine_from_run_id: options.refineFromRunId,
           refinement: options.refinement,
+          follow_up_of_run_id: options.followUpOfRunId,
         },
         token,
         signal: controller.signal,
@@ -149,5 +164,11 @@ export function useAnalysis() {
   [],
   );
 
-  return { state, ask, cancel, reset };
+  /** Ask the last question again, with the same follow-up context. */
+  const retry = useCallback(() => {
+    const last = lastAskRef.current;
+    if (last) void ask(last.question, last.options);
+  }, [ask]);
+
+  return { state, ask, cancel, reset, retry };
 }

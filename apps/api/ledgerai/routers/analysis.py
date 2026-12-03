@@ -48,6 +48,9 @@ class AskRequest(BaseModel):
     # carries no ambiguous conversational state.
     refine_from_run_id: uuid.UUID | None = None
     refinement: str | None = Field(default=None, max_length=120)
+    # A typed follow-up ("what about November?") is read against this run's
+    # plan; only what the new text names is changed.
+    follow_up_of_run_id: uuid.UUID | None = None
 
 
 class RunSummary(BaseModel):
@@ -109,6 +112,7 @@ async def ask(payload: AskRequest, request: Request, user: CurrentUser, session:
                 use_cache=payload.use_cache,
                 refine_from=payload.refine_from_run_id,
                 refinement=payload.refinement,
+                follow_up_of=payload.follow_up_of_run_id,
             ):
                 yield _sse(event.event, event.data)
         except Exception:  # noqa: BLE001 - a stream must always terminate cleanly

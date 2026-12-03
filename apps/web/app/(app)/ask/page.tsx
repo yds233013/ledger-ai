@@ -6,6 +6,8 @@ import { useEffect, useRef } from 'react';
 import { Answer } from '@/components/ask/answer';
 import { RefinementChips } from '@/components/ask/refinement-chips';
 import { STEP_ORDER, StepCard } from '@/components/ask/step-card';
+import { ConversationThread } from '@/components/ask/conversation-thread';
+import { followUpTarget } from '@/components/ask/thread';
 import { useAnalysis } from '@/components/ask/use-analysis';
 import { AiBadge, Badge, Card, EmptyState, ErrorState, Spinner } from '@/components/ui/primitives';
 import { api } from '@/lib/api-client';
@@ -13,7 +15,7 @@ import { queryKeys } from '@/lib/query-keys';
 import { useUiStore } from '@/stores/ui';
 
 export default function AskPage() {
-  const { state, ask, cancel, reset } = useAnalysis();
+  const { state, ask, cancel, reset, retry } = useAnalysis();
   const draft = useUiStore((store) => store.composerDraft);
   const setDraft = useUiStore((store) => store.setComposerDraft);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -29,19 +31,34 @@ export default function AskPage() {
   }, [state.steps.length, state.phase]);
 
   const streaming = state.phase === 'streaming';
+  // Once there is an answer, a typed question is read as a follow-up to it.
+  const followUpOf = state.phase === 'complete' ? followUpTarget(state.result) : undefined;
+  const inConversation = Boolean(followUpOf) || state.thread.length > 0;
 
   function submit(question: string) {
     const trimmed = question.trim();
     if (trimmed.length < 2 || streaming) return;
-    setDraft(trimmed);
-    void ask(trimmed);
+    void ask(trimmed, { followUpOfRunId: followUpOf });
+    setDraft('');
     inputRef.current?.blur();
+  }
+
+  /** A suggested question always starts a new conversation. */
+  function startNew(question: string) {
+    if (streaming) return;
+    void ask(question);
+    setDraft('');
+  }
+
+  function newConversation() {
+    reset();
+    setDraft('');
+    inputRef.current?.focus();
   }
 
   /** A follow-up refines the plan that produced the current answer. */
   function refine(chipKey: string, chipLabel: string) {
     if (streaming || !state.result?.run_id) return;
-    setDraft(chipLabel);
     void ask(chipLabel, {
       refineFromRunId: state.result.run_id,
       refinement: chipKey,
@@ -77,8 +94,15 @@ export default function AskPage() {
             submit(draft);
           }}
         >
-          <label htmlFor="question" className="sr-only">
-            Your question
+          <label
+            htmlFor="question"
+            className={
+              followUpOf
+                ? 'mb-2 block text-xs font-medium uppercase tracking-wide text-ink-muted'
+                : 'sr-only'
+            }
+          >
+            {followUpOf ? 'Ask a follow-up' : 'Your question'}
           </label>
           <textarea
             id="question"
@@ -86,7 +110,11 @@ export default function AskPage() {
             rows={2}
             value={draft}
             disabled={streaming}
-            placeholder="How much did I spend on groceries last month compared to the month before?"
+            placeholder={
+              followUpOf
+                ? 'Try: what about last month? · only on my credit card · by merchant instead'
+                : 'How much did I spend on groceries last month compared to the month before?'
+            }
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey) {
@@ -110,8 +138,8 @@ export default function AskPage() {
             ) : null}
 
             {state.phase !== 'idle' && !streaming ? (
-              <button type="button" onClick={reset} className="btn-ghost">
-                Clear
+              <button type="button" onClick={newConversation} className="btn-ghost">
+                {inConversation ? 'New conversation' : 'Clear'}
               </button>
             ) : null}
 
@@ -129,7 +157,7 @@ export default function AskPage() {
                 <button
                   key={question}
                   type="button"
-                  onClick={() => submit(question)}
+                  onClick={() => startNew(question)}
                   className="rounded-full border border-line px-3 py-1.5 text-xs text-ink-muted transition-colors hover:border-brand hover:bg-brand-soft hover:text-brand"
                 >
                   {question}
@@ -147,6 +175,10 @@ export default function AskPage() {
             description="Ledger reads your question, selects the matching transactions, runs a SQL aggregation, builds a chart, and explains the result — showing its work at every step."
           />
         </Card>
+      ) : null}
+
+      {state.phase !== 'idle' ? (
+        <ConversationThread turns={state.thread} current={state.question} />
       ) : null}
 
       {state.phase !== 'idle' ? (
@@ -198,7 +230,7 @@ export default function AskPage() {
                 <ErrorState
                   title="The analysis failed"
                   message={state.error ?? 'Please try again.'}
-                  onRetry={() => submit(state.question)}
+                  onRetry={retry}
                 />
               </Card>
             ) : state.phase === 'cancelled' && !state.result ? (
@@ -207,7 +239,7 @@ export default function AskPage() {
                   title="Cancelled"
                   description="You stopped this analysis before it finished."
                   action={
-                    <button type="button" onClick={() => submit(state.question)} className="btn-secondary">
+                    <button type="button" onClick={retry} className="btn-secondary">
                       Run it again
                     </button>
                   }

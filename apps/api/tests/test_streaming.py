@@ -294,3 +294,53 @@ class TestCachedReplayParity:
         cached_steps = [e.data["step"] for e in cached if e.event == "step"]
         assert cached_steps == live_steps
         assert cached[-1].data["result"] == live[-1].data["result"]
+
+
+class TestTypedFollowUps:
+    async def test_follow_up_keeps_the_earlier_question(
+        self, session: AsyncSession, user_id: uuid.UUID
+    ) -> None:
+        base = await collect(AnalysisRunner(session, user_id), use_cache=False)
+        run_id = uuid.UUID(base[-1].data["run_id"])
+        events = [
+            event
+            async for event in AnalysisRunner(session, user_id).run(
+                "by merchant instead", use_cache=False, follow_up_of=run_id
+            )
+        ]
+        result = events[-1]
+        assert result.event == "result"
+        assert result.data["follow_up"] is True
+        assert result.data["refined_from"] == QUESTION
+        assert result.data["plan"]["group_by"] == "merchant"
+        # Same period as the earlier answer.
+        assert result.data["plan"]["date_range"] == base[-1].data["plan"]["date_range"]
+
+    async def test_cannot_follow_up_another_users_run(
+        self, session: AsyncSession, demo_data: dict
+    ) -> None:
+        owner, other = demo_data["user"].id, demo_data["other"].id
+        base = await collect(AnalysisRunner(session, owner), use_cache=False)
+        run_id = uuid.UUID(base[-1].data["run_id"])
+        events = [
+            event
+            async for event in AnalysisRunner(session, other).run(
+                "by merchant instead", use_cache=False, follow_up_of=run_id
+            )
+        ]
+        # Planned as a fresh question: nothing of the owner's run is used.
+        assert events[-1].event == "result"
+        assert events[-1].data["follow_up"] is False
+        assert events[-1].data["refined_from"] is None
+
+    async def test_cached_follow_up_still_says_what_it_follows(
+        self, session: AsyncSession, user_id: uuid.UUID
+    ) -> None:
+        base = await collect(AnalysisRunner(session, user_id), use_cache=False)
+        run_id = uuid.UUID(base[-1].data["run_id"])
+        text, kwargs = "by merchant instead", {"follow_up_of": run_id}
+        live = [e async for e in AnalysisRunner(session, user_id).run(text, **kwargs)]
+        cached = [e async for e in AnalysisRunner(session, user_id).run(text, **kwargs)]
+        assert cached[-1].data["cached"] is True
+        assert cached[-1].data["follow_up"] is True
+        assert cached[-1].data["refined_from"] == live[-1].data["refined_from"] == QUESTION

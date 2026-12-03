@@ -176,9 +176,16 @@ user's **data watermark** (latest `updated_at` + row count), so a correction
 invalidates every cached answer automatically. There is no manual cache-busting
 anywhere in the codebase and no way to serve a stale number after an edit.
 
-Follow-ups carry no hidden state: a refinement is a named, deterministic
+Follow-ups carry no hidden state. A refinement chip is a named, deterministic
 transform of the validated plan that produced the current answer, identified by
-`(run_id, refinement_key)`. No pronoun resolution, no conversation history.
+`(run_id, refinement_key)`. A typed follow-up ("what about November?", "only on
+my Amex", "by merchant instead") is read against that same previous plan:
+whatever the new text names — period, category or merchant, account, question
+shape — replaces that part, and everything else is kept
+(`services/analysis/follow_up.py`). The only context is the earlier run's stored
+plan, looked up by id and scoped to the user, and the understanding step lists
+what changed and what was kept. Text that names nothing recognisable, or reads
+like a complete new question, is planned fresh.
 
 ### Authentication and isolation
 
@@ -247,7 +254,7 @@ colour rather than spending a categorical palette on redundant encoding.
 ## Testing strategy
 
 ```bash
-make test      # 1,183 backend tests (pytest) · 330 frontend tests (vitest)
+make test      # 1,205 backend tests (pytest) · 338 frontend tests (vitest)
 make lint      # ruff · mypy · eslint · tsc --noEmit
 ```
 

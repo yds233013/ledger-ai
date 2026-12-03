@@ -31,7 +31,8 @@ Demo runs on synthetic data — Ledger AI connects to no real bank.
 5. **Ask** — a question becomes a validated plan, compiled to a parameterized
    SQL aggregate; the five steps stream over SSE, and any number in the
    narration that is not in the result set causes it to be replaced by a
-   template. Export everything as a ZIP, or delete it with a preview.
+   template. Follow-ups like “what about November?” or “only on my Amex” keep
+   the rest of the earlier question and say what changed. Export everything as a ZIP, or delete it with a preview.
 
 ## Architecture
 
@@ -58,8 +59,8 @@ Open <http://localhost:3000> and press **Try the demo**. Full steps are below.
 
 ## Tests
 
-**1,513 tests** — 1,183 backend (pytest, against real Postgres and Redis) and
-330 frontend (vitest) — plus ruff, mypy, eslint and `tsc`, migration round-trips
+**1,543 tests** — 1,205 backend (pytest, against real Postgres and Redis) and
+338 frontend (vitest) — plus ruff, mypy, eslint and `tsc`, migration round-trips
 and Docker image builds, all in [CI](.github/workflows/ci.yml) on every push.
 
 ```bash

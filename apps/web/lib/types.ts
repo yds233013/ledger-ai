@@ -397,6 +397,8 @@ export interface AnalysisResult {
   declined: boolean;
   refinements?: RefinementChip[];
   refined_from?: string | null;
+  /** True when this answer was a typed follow-up read against the previous one. */
+  follow_up?: boolean;
 }
 
 export interface Capabilities {

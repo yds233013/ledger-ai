@@ -41,8 +41,8 @@ export function RefinementChips({
         ))}
       </div>
       <p className="mt-2 text-xs text-ink-faint">
-        Each follow-up is a fixed change to the query above — nothing is inferred from
-        conversation history.
+        Each chip is a fixed change to the query above. You can also type a follow-up —
+        only what you name changes, and the first step shows what was kept.
       </p>
     </div>
   );

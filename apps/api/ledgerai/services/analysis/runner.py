@@ -44,6 +44,7 @@ from .executor import (
     execute_plan,
     load_vocabulary,
 )
+from .follow_up import merge_follow_up
 from .narrate import (
     advice_response,
     build_narration,
@@ -145,6 +146,7 @@ class AnalysisRunner:
         use_cache: bool = True,
         refine_from: uuid.UUID | None = None,
         refinement: str | None = None,
+        follow_up_of: uuid.UUID | None = None,
     ) -> AsyncIterator[StreamEvent]:
         disconnected = is_disconnected or _never_disconnected
         today = today or datetime.now(UTC).date()
@@ -152,11 +154,12 @@ class AnalysisRunner:
 
         # A refinement is fully determined by (run_id, refinement key), so it
         # caches independently of the phrasing that produced the original run.
-        cache_seed = (
-            f"{question}|refine:{refine_from}:{refinement}"
-            if refinement
-            else question
-        )
+        if refinement:
+            cache_seed = f"{question}|refine:{refine_from}:{refinement}"
+        elif follow_up_of:
+            cache_seed = f"{question}|follow:{follow_up_of}"
+        else:
+            cache_seed = question
         normalized = cache_module.normalize_question(cache_seed)
         watermark = await data_watermark(self._session, self._user_id)
         cache_key = cache_module.build_cache_key(self._user_id, normalized, watermark)
@@ -218,10 +221,16 @@ class AnalysisRunner:
                 base_currency=self._base_currency,
             )
             refined_from_question: str | None = None
+            follow_up = None
+            if refinement is None and follow_up_of is not None:
+                follow_up = await self._follow_up(follow_up_of, question, vocab, today)
             if refinement is not None and refine_from is not None:
                 plan, explanation, refined_from_question = await self._refine(
                     refine_from, refinement, vocab
                 )
+                planner_kind, fallback_reason = PlannerKind.RULES, None
+            elif follow_up is not None:
+                plan, explanation, refined_from_question = follow_up
                 planner_kind, fallback_reason = PlannerKind.RULES, None
             else:
                 plan, explanation, planner_kind, fallback_reason = self._plan(
@@ -245,6 +254,7 @@ class AnalysisRunner:
                     ),
                     "planner_fallback_reason": fallback_reason,
                     "refined_from": refined_from_question,
+                    "follow_up": follow_up is not None,
                     "interpretation": {
                         "intent": explanation.matched_intent,
                         "period": explanation.matched_period,
@@ -384,6 +394,7 @@ class AnalysisRunner:
                 plan, top_row_label(result.as_dict()["rows"])
             )
             payload["refined_from"] = refined_from_question
+            payload["follow_up"] = follow_up is not None
             yield StreamEvent(event="result", data=payload)
 
         except AnalysisCancelledError:
@@ -556,6 +567,35 @@ class AnalysisRunner:
         )
         return refined, explanation, source.question
 
+    async def _follow_up(
+        self, run_id: uuid.UUID, question: str, vocab: UserVocabulary, today: date
+    ) -> tuple[AnalysisPlan, PlanExplanation, str] | None:
+        """Read a typed follow-up against an earlier run's plan.
+
+        None means "plan it as a new question": the earlier run is gone, was
+        not an analysis, or the text does not read as a follow-up.
+        """
+        source = (
+            await self._session.execute(
+                select(AnalysisRun).where(
+                    AnalysisRun.id == run_id,
+                    AnalysisRun.user_id == self._user_id,
+                    AnalysisRun.status == AnalysisStatus.COMPLETE,
+                )
+            )
+        ).scalar_one_or_none()
+        if source is None or not source.plan:
+            return None
+        try:
+            previous = AnalysisPlan.model_validate(source.plan)
+        except ValidationError:
+            return None
+        merged = merge_follow_up(previous, source.question, question, vocab, today)
+        if merged is None:
+            return None
+        plan, explanation = merged
+        return plan, explanation, source.question
+
     async def _replay(self, run_id: str) -> list[StreamEvent] | None:
         """Re-emit a previous run's persisted steps.
 
@@ -619,6 +659,16 @@ class AnalysisRunner:
             except ValidationError:
                 cached_refinements = []
 
+        # Where this answer came from is recorded on its understanding step.
+        understood = next(
+            (
+                step.payload or {}
+                for step in run.steps
+                if step.payload and "refined_from" in step.payload
+            ),
+            {},
+        )
+
         events.append(
             StreamEvent(
                 event="result",
@@ -627,7 +677,8 @@ class AnalysisRunner:
                     "question": run.question,
                     "plan": run.plan,
                     "refinements": cached_refinements,
-                    "refined_from": None,
+                    "refined_from": understood.get("refined_from"),
+                    "follow_up": bool(understood.get("follow_up")),
                     "result": run.result,
                     "chart": run.chart_spec,
                     "narration": run.narration,
@@ -654,6 +705,9 @@ def _describe_plan_filters(plan: AnalysisPlan, vocab: UserVocabulary) -> list[st
         for slug in plan.filters.category_slugs
     ]
     described += [f"merchant: {name}" for name in plan.filters.merchants]
+    described += [
+        f"account: {vocab.account_names.get(a, a)}" for a in plan.filters.account_ids
+    ]
     if plan.filters.text_query:
         described.append(f"description contains: “{plan.filters.text_query}”")
     return described or ["none — all transactions in range"]
