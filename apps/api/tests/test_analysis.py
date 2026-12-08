@@ -555,3 +555,52 @@ def test_the_cache_key_changes_with_the_answer_format(monkeypatch: pytest.Monkey
     before = cache.build_cache_key(user, "how much on my amex", "w1")
     monkeypatch.setattr(cache, "ANSWER_FORMAT_VERSION", "next")
     assert cache.build_cache_key(user, "how much on my amex", "w1") != before
+
+
+# --- both periods named ----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("question", "period", "baseline"),
+    [
+        ("Did I spend more on Uber in July than June?", "July 2026", "June 2026"),
+        ("How much more did I spend on Uber in July than in June?", "July 2026", "June 2026"),
+        ("groceries in July vs May", "July 2026", "May 2026"),
+        ("Uber in July compared to April", "July 2026", "April 2026"),
+        ("Did I spend less on groceries in June than in March?", "June 2026", "March 2026"),
+    ],
+)
+def test_a_named_baseline_is_used_as_said(
+    vocab: UserVocabulary, question: str, period: str, baseline: str
+) -> None:
+    plan, _ = RulePlanner().plan(question, vocab, TODAY)
+    assert plan.intent == Intent.COMPARISON
+    assert plan.date_range.label == period
+    assert plan.compare_to is not None
+    assert plan.compare_to.label == baseline
+
+
+def test_this_month_vs_last_month_compares_whole_last_month(vocab: UserVocabulary) -> None:
+    plan, explanation = RulePlanner().plan("groceries this month vs last month", vocab, TODAY)
+    assert plan.intent == Intent.COMPARISON
+    assert plan.filters.category_slugs == ["groceries"]
+    assert plan.compare_to is not None
+    assert (plan.compare_to.start, plan.compare_to.end) == (date(2026, 7, 1), date(2026, 7, 31))
+    assert any("not over yet" in a for a in explanation.assumptions)
+
+
+def test_comparing_two_things_in_one_month_is_not_a_period_comparison(
+    vocab: UserVocabulary,
+) -> None:
+    plan, _ = RulePlanner().plan("Did I spend more on dining than groceries in July?", vocab, TODAY)
+    assert plan.compare_to is None
+
+
+def test_change_over_the_last_months_is_a_trend(vocab: UserVocabulary) -> None:
+    plan, _ = RulePlanner().plan(
+        "How did my dining spending change over the last 6 months?", vocab, TODAY
+    )
+    assert plan.intent == Intent.TREND
+    assert plan.group_by == GroupBy.MONTH
+    assert plan.compare_to is None
+    assert plan.filters.category_slugs == ["dining"]

@@ -15,7 +15,13 @@ import re
 from dataclasses import dataclass, field
 from datetime import date
 
-from .dates import mentions_comparison, previous_period, resolve_date_phrase, shift_month
+from .dates import (
+    mentions_comparison,
+    named_comparison,
+    previous_period,
+    resolve_date_phrase,
+    shift_month,
+)
 from .plan import (
     AnalysisPlan,
     ChartHint,
@@ -42,7 +48,9 @@ STOPWORDS = frozenset(
 # Question-shape signals. Order matters: the first matching intent wins.
 _TOP_N = re.compile(r"\b(top|biggest|largest|highest|most expensive|worst|ranked?)\b")
 _TREND = re.compile(r"\b(trend|over time|each month|per month|monthly|by month|month by month|"
-                    r"weekly|per week|each week|history|trajectory)\b")
+                    r"weekly|per week|each week|history|trajectory|"
+                    r"(?:change[ds]?|changing|gone|went)\s+(?:up\s+|down\s+)?over\s+(?:the\s+)?"
+                    r"(?:last|past)\s+(?:\d+|few|several|six|three|twelve)\s+months)\b")
 _BREAKDOWN = re.compile(r"\b(breakdown|break down|by category|per category|by merchant|"
                         r"where.*(?:go|going)|categor|split|distribution|pie)\b")
 _SEARCH = re.compile(r"\b(show|list|find|which transactions|what transactions|all my|"
@@ -256,6 +264,20 @@ class RulePlanner:
 
         assumptions: list[str] = []
 
+        # Both periods named ("November than October", "this month vs last
+        # month"): compare exactly those, not the window before the first one.
+        named = named_comparison(text, today)
+        if named is not None:
+            period, compare_to = named
+            wants_comparison = True
+            if period.end == today and (period.end - period.start) < (
+                compare_to.end - compare_to.start
+            ):
+                assumptions.append(
+                    f"{period.label[:1].upper()}{period.label[1:]} is not over yet, so it "
+                    f"covers fewer days than {compare_to.label}."
+                )
+
         # --- direction ------------------------------------------------------
         if _NET.search(text):
             direction = Direction.NET
@@ -324,6 +346,11 @@ class RulePlanner:
         else:
             intent, group_by, chart = Intent.TOTAL, None, ChartHint.NONE
             matched_intent = "single total"
+
+        # A trend already shows every month side by side; a second window
+        # would only be a hidden extra query the answer never shows.
+        if intent == Intent.TREND:
+            compare_to = None
 
         # A comparison always needs a baseline, even if the wording was vague.
         if intent == Intent.COMPARISON and compare_to is None:

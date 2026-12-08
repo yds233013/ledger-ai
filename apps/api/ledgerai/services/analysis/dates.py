@@ -175,6 +175,34 @@ _MORE_THAN_BEFORE = re.compile(
 )
 
 
+# "November than October", "this month vs last month", "compared to September".
+_BASELINE_SPLIT = re.compile(
+    r"\b(?:than|vs\.?|versus|compared?\s+(?:to|with)|against)\s+(?:in\s+|during\s+)?"
+)
+
+
+def _names_a_period(period: DateRange) -> bool:
+    return "no period specified" not in period.label and period.label != "all available data"
+
+
+def named_comparison(question: str, today: date) -> tuple[DateRange, DateRange] | None:
+    """(period asked about, period to compare against) when both are named.
+
+    "Did I spend more on Uber in November than October?" compares November with
+    October because the user said October, not because it happens to be the
+    month before; "September vs July" compares September with July.
+    Returns None unless a period is named on both sides of the comparison word.
+    """
+    text = question.lower()
+    for match in _BASELINE_SPLIT.finditer(text):
+        head, tail = text[: match.start()], text[match.end() :]
+        baseline = resolve_date_phrase(tail, today)
+        period = resolve_date_phrase(head, today)
+        if _names_a_period(baseline) and _names_a_period(period) and baseline != period:
+            return period, baseline
+    return None
+
+
 def mentions_comparison(question: str) -> bool:
     text = question.lower()
     return bool(
